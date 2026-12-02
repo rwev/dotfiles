@@ -12,8 +12,10 @@ description: >-
 
 Bug/failure: the thing the user just asked about.
 
-No fix or theory without a confirmed failure. First name one tight
-command, run it, and show it fails on this exact symptom.
+No fix without a confirmed root cause. A fix without one is a guess; do
+not offer it. First name one tight command, run it, and show it fails on
+this exact symptom. Form no theory before that result. Temporary
+diagnostic instrumentation is the only reason to edit code here.
 
 ## Process
 

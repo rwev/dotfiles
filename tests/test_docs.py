@@ -348,6 +348,14 @@ def preamble_errors(docs=DOCS):
     return errors
 
 
+def build_gate_errors(docs=DOCS):
+    path = Path(docs) / 'skills/my-build/SKILL.md'
+    steps = section(path, 'Process')
+    return [f'{rel(path, docs)}: required role `{role}` has no Process step'
+            for role in sorted(set(re.findall(r'_my-[\w-]+', frontmatter(path))))
+            if f'`{role}`' not in steps]
+
+
 class DocTest(unittest.TestCase):
     def report(self, errors):
         if errors:
@@ -482,6 +490,20 @@ class SchemaTests(DocTest):
         front, sep, _rest = path.read_text().partition('\n---\n')
         path.write_text(front + sep + '\n## Process\n\nDo the work.\n')
         self.assert_one_line(preamble_errors(docs), 'my-test/SKILL.md:', 'no preamble')
+
+
+class BuildGateTests(DocTest):
+    def test_build_process_names_every_required_role(self):
+        self.report(build_gate_errors())
+
+    def test_dropped_enforce_step_fails(self):
+        docs = self.copy_docs()
+        path = docs / 'skills/my-build/SKILL.md'
+        text = path.read_text()
+        step = re.compile(r'^\d+\. \*\*Enforce\*\*.*?(?=^\d+\. )', re.M | re.S)
+        self.assertRegex(text, step)
+        path.write_text(step.sub('', text, count=1))
+        self.assert_one_line(build_gate_errors(docs), 'my-build/SKILL.md:', '_my-enforcer')
 
 
 class LinkTests(DocTest):

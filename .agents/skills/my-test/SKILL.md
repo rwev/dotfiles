@@ -7,7 +7,7 @@ description: >-
   tests pass", "verify this works").
 ---
 
-Run the tests relevant to the current change directly.
+Run the tests relevant to the current change.
 
 ## Process
 
@@ -17,7 +17,9 @@ Run the tests relevant to the current change directly.
    [Scheduling](~/.agents/references/orchestration.md#scheduling); otherwise
    run serially.
 2. Focus on a named test/path, else tests covering changed working-tree
-   files, falling back to the full suite if scoping is unclear.
+   files, falling back to the full suite if scoping is unclear. For a
+   full-suite run, use a native subagent when available. Have it return a
+   distilled pass/fail summary and failure excerpts.
 3. Report pass/fail concisely with failure excerpts and likely `file:line`
    cause. Rerun an apparently flaky failure once before calling it real.
 4. Never weaken or skip tests to pass. Explain needed fixes and wait unless

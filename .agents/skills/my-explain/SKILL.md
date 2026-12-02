@@ -20,7 +20,8 @@ Explain the file, symbol, or concept the user named.
    - Core implementation, state, and types.
    - Tests, config, and edge-case behavior.
 2. Always include tests when reading code — they clarify intent.
-3. Synthesize a tight explanation with concrete `file:line` references:
+3. Synthesize a tight explanation, aimed at someone new to this code,
+   with concrete `file:line` references:
    - **What it is / does** — purpose in one or two sentences.
    - **How it fits** — role in the larger flow and callers/dependents.
    - **Key pieces** — core functions, types, or steps.

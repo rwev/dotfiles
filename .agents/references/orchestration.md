@@ -57,10 +57,10 @@ Use these rules from `my-plan`, `my-build`, and related skills.
 
 - Only the coordinator spawns subagents. Subagents never invoke `my-*` skills
   or spawn nested agents.
-- <a id="fanout-cap"></a>Cap parallel agents at 5 across all skills. Spawn fewer when scope or
-  assessed effort is small. Use one lane when a split adds no value. Stay
-  inline only when that skill says the role is optional. A skill that stops
-  as unsupported still stops.
+- <a id="fanout-cap"></a>Cap parallel agents at 5 across all skills. Merge
+  related lanes to fit. Spawn fewer when scope or assessed effort is small.
+  Use one lane when a split adds no value. Stay inline only when that skill
+  says the role is optional. A skill that stops as unsupported still stops.
 - Split into non-overlapping lanes: distinct questions, hypotheses, file
   clusters (pair source with its tests), or audit categories. Start lanes
   together and do not repeat an investigation.
@@ -73,7 +73,8 @@ Use these rules from `my-plan`, `my-build`, and related skills.
   also include agreed seams and pre-existing changes to ignore. For the
   enforcer, also include owned paths, `Files:`, and reviewer findings. A
   commit range may label the diff. It does not replace the diff or the test
-  output.
+  output. A standalone `my-review` or `my-security` run sends test results
+  only when available.
 - On `NEEDS_CONTEXT` or `Verdict: Needs context`, supply the missing context,
   then resume that same lane under [Recovery](#recovery). After an
   interruption, resume that same lane under Recovery too.
