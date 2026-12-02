@@ -36,10 +36,10 @@ render_instructions() {
     printf '\n'
     cat "$DOTFILES_DIR/.agents/personas/my-humble-servant.md" || return
   fi
-  if [[ "$harness" == grok ]]; then
+  if [[ "$harness" == grok || "$harness" == pi ]]; then
     cat <<'EOF'
 
-## Grok review context
+## Subagent review context
 
 Supply the full diff and test results to `_my-reviewer`,
 `_my-enforcer`, and `_my-security-reviewer`. Include task requirements
@@ -118,7 +118,7 @@ install_native_agents() {
     name="$(basename "$src" .md)"
     template=""
     case "$harness" in
-      claude|opencode|grok) dest="$dir/$name.md"; template="$DOTFILES_DIR/.$harness/templates/agents/$name.md" ;;
+      claude|opencode|grok|pi) dest="$dir/$name.md"; template="$DOTFILES_DIR/.$harness/templates/agents/$name.md" ;;
       copilot) dest="$dir/$name.agent.md"; template="$DOTFILES_DIR/.copilot/agents/$name.agent.md" ;;
     esac
     if $DRY_RUN; then
@@ -244,7 +244,9 @@ install_grok() {
 
 install_pi() {
   ensure_directory "$PI_DIR"
-  install_instructions "$PI_DIR/AGENTS.md" true
+  install_instructions "$PI_DIR/AGENTS.md" true pi
+  install_native_agents pi "$PI_DIR/agents"
+  link_file "$DOTFILES_DIR/.pi/my-subagents.ts" "$PI_DIR/extensions/my-subagents.ts"
 }
 
 summarize_harnesses() {

@@ -9,6 +9,8 @@ import json
 import tomllib
 import shutil
 import shlex
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = Path(__file__).resolve().parents[1]
 GROK_DEFAULTS = {
@@ -205,7 +207,7 @@ class InstallerTests(unittest.TestCase):
             if role != 'implementer':
                 self.assertEqual(set(metadata['disallowedTools'].split(', ')), {'search_tool', 'use_tool'})
                 self.assertEqual(metadata['mcpInheritance'], 'none')
-            self.assertNotIn('## Grok review context', body)
+            self.assertNotIn('## Subagent review context', body)
             shared_body = (ROOT / '.agents/agents' / (name + '.md')).read_text().split('---', 2)[2]
             self.assertTrue(body.endswith(shared_body.lstrip('\n')))
         self.assertEqual(len(list((self.home / '.agents/skills').iterdir())), 15)
@@ -220,13 +222,28 @@ class InstallerTests(unittest.TestCase):
         self.install()
         self.assertEqual(before, self.snapshot())
 
-    def test_pi_instructions_only(self):
+    def test_pi_default_and_idempotent(self):
         pi = self.home / '.pi/agent'
         self.install('--tools=pi')
         instructions = (pi / 'AGENTS.md').read_text()
         self.assertIn('Global rules', instructions)
         self.assertEqual(instructions.count('## Tone'), 1)
-        self.assertEqual(sorted(p.name for p in pi.iterdir()), ['AGENTS.md'])
+        self.assertIn('## Subagent review context', instructions)
+        self.assertEqual(sorted(p.name for p in pi.iterdir()), ['AGENTS.md', 'agents', 'extensions'])
+        extension = pi / 'extensions/my-subagents.ts'
+        self.assertEqual(os.readlink(extension), str(ROOT / '.pi/my-subagents.ts'))
+        read_tools = {'read', 'grep', 'find', 'ls'}
+        for role, extra in [('implementer', {'edit', 'write', 'bash'}), ('explorer', {'bash'}),
+                            ('reviewer', set()), ('enforcer', set()), ('security-reviewer', set()),
+                            ('drafter', {'edit', 'write'}), ('editor', set()), ('tightener', set()),
+                            ('checker', {'bash'})]:
+            name = '_my-' + role
+            _, header, body = (pi / 'agents' / (name + '.md')).read_text().split('---', 2)
+            metadata = dict(line.split(': ', 1) for line in header.strip().splitlines())
+            self.assertEqual(metadata['name'], name)
+            self.assertEqual(set(metadata['tools'].split(', ')), read_tools | extra)
+            shared_body = (ROOT / '.agents/agents' / (name + '.md')).read_text().split('---', 2)[2]
+            self.assertTrue(body.endswith(shared_body.lstrip('\n')))
         self.assertEqual(len(list((self.home / '.agents/skills').iterdir())), 15)
         self.assertFalse((self.home / '.pi/agent/skills').exists())
         for path in ['.claude', '.grok', '.copilot', '.config/opencode']:
@@ -251,7 +268,76 @@ class InstallerTests(unittest.TestCase):
         self.assertIn('existing Pi instructions', instructions)
         self.assertEqual((pi / 'AGENTS.md.bak').read_text(), 'existing Pi instructions\n')
         self.assertEqual((pi / 'auth.json').read_text(), '{}')
+        self.assertTrue((pi / 'agents/_my-reviewer.md').is_file())
+        self.assertTrue((pi / 'extensions/my-subagents.ts').is_symlink())
         self.assertFalse((self.home / '.pi').exists())
+
+    @unittest.skipUnless(shutil.which('pi'), 'Pi CLI is not installed')
+    def test_pi_native_subagents(self):
+        # A local fake model asks the parent to dispatch one role, then logs
+        # the tools each Pi process offers. It sends no real model requests.
+        requests = []
+
+        class FakeModel(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+                tools = [tool['function']['name'] for tool in body.get('tools', [])]
+                results = [m['content'] for m in body['messages'] if m['role'] == 'tool']
+                requests.append(tools)
+                if 'subagent' in tools and not results:
+                    arguments = json.dumps({'agent': self.server.role, 'task': 'List your tools.'})
+                    delta = {'tool_calls': [{'index': 0, 'id': 'call', 'type': 'function',
+                                             'function': {'name': 'subagent', 'arguments': arguments}}]}
+                    finish = 'tool_calls'
+                else:
+                    text = json.dumps(results) if results else 'tools=' + ','.join(tools)
+                    delta, finish = {'content': text}, 'stop'
+                events = [{'choices': [{'index': 0, 'delta': {'role': 'assistant', **delta}}]},
+                          {'choices': [{'index': 0, 'delta': {}, 'finish_reason': finish}]}]
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/event-stream')
+                self.end_headers()
+                for event in events:
+                    self.wfile.write(b'data: ' + json.dumps(event).encode() + b'\n\n')
+                self.wfile.write(b'data: [DONE]\n\n')
+
+        server = ThreadingHTTPServer(('127.0.0.1', 0), FakeModel)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.install('--tools=pi')
+        (self.home / '.pi/agent/models.json').write_text(json.dumps({'providers': {'fake': {
+            'baseUrl': f'http://127.0.0.1:{server.server_port}/v1', 'api': 'openai-completions',
+            'apiKey': 'unused', 'models': [{'id': 'fake'}]}}}))
+        project = self.home / 'project'
+        project.mkdir()
+        read_tools = {'read', 'grep', 'find', 'ls'}
+        for role, tools in [('_my-reviewer', read_tools), ('_my-drafter', read_tools | {'edit', 'write'}),
+                            ('_my-implementer', read_tools | {'edit', 'write', 'bash'})]:
+            with self.subTest(role=role):
+                server.role = role
+                requests.clear()
+                result = subprocess.run(['pi', '--offline', '--no-session', '-p', '--model', 'fake/fake',
+                                         'Dispatch the role.'], cwd=project, env=self.env,
+                                        capture_output=True, text=True, timeout=120)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(len(requests), 3)
+                self.assertIn('subagent', requests[0])
+                self.assertEqual(set(requests[1]), tools)
+                self.assertIn('tools=' + ','.join(requests[1]), result.stdout)
+        for guard in [['--no-extensions'], []]:
+            with self.subTest(guard=guard):
+                env = dict(self.env)
+                if not guard:
+                    env['DOTFILES_PI_SUBAGENT'] = '1'
+                result = subprocess.run(['pi', '--offline', '--no-session', '-p', '--model', 'fake/fake',
+                                         *guard, '--tools', 'read,subagent', 'List your tools.'],
+                                        cwd=project, env=env, capture_output=True, text=True, timeout=120)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(result.stdout.strip(), 'tools=read')
 
     def test_grok_custom_home(self):
         grok = self.home / 'custom grok'
@@ -881,6 +967,7 @@ class InstallerTests(unittest.TestCase):
             ROOT / '.copilot/agents',
             ROOT / '.opencode/templates/agents',
             ROOT / '.grok/templates/agents',
+            ROOT / '.pi/templates/agents',
         ]
         offenders = []
         for root in roots:

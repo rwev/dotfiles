@@ -242,6 +242,8 @@ Pi uses `PI_CODING_AGENT_DIR`, with `~/.pi/agent` as the default.
 | `.grok/templates/agents/`               | Native Grok specialist metadata, outside discovery.            |
 | `.grok/config.toml`                     | Grok runtime defaults and command statusline wiring.           |
 | `.grok/statusline.sh`                   | Model, effort, project, branch, context use, and session cost. |
+| `.pi/templates/agents/`                 | Native Pi specialist metadata, outside discovery.              |
+| `.pi/my-subagents.ts`                   | Pi `subagent` tool, outside project extension discovery.       |
 
 Rules keep changes small, reuse existing code, require verification, and report
 failures honestly. Explicit user instructions override these personal defaults.
@@ -316,7 +318,7 @@ the named skill. Syntax depends on the harness.
 installer does not link it into `$HOME`. Use it from this checkout to edit
 the agent docs.
 
-The Claude, OpenCode, Copilot, and Grok adapters install
+The Claude, OpenCode, Copilot, Grok, and Pi adapters install
 `_my-implementer`, `_my-reviewer`, `_my-enforcer`,
 `_my-security-reviewer`, and `_my-explorer`. Reviewer and enforcer
 profiles omit native edit tools or restrict edit permissions. Claude,
@@ -338,11 +340,28 @@ filesystem sandbox. Grok's implementer can read, edit, and run shell
 commands. It does not disable MCP.
 See [Grok subagents](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/16-subagents.md).
 
+Pi has no native subagents. The Pi adapter links `.pi/my-subagents.ts`
+into `~/.pi/agent/extensions` and generates the roles into
+`~/.pi/agent/agents`. The extension adds a `subagent` tool. Each call
+starts a fresh `pi -p` child with the role prompt, the parent's model,
+and the role's `--tools` allowlist. Pi has no web tools. The reviewer,
+enforcer, security reviewer, editor, and tightener get `read`, `grep`,
+`find`, and `ls` only. The drafter adds `edit` and `write`. The explorer
+and the checker add `bash`. The implementer adds `edit`, `write`, and
+`bash`. The Pi security reviewer has no web access. The explorer and the
+checker reach the web through shell only. A child starts with
+`--no-extensions`, `--no-skills`, `--no-prompt-templates`, and
+`--no-mcp`, and with `DOTFILES_PI_SUBAGENT` set. The extension registers
+no tool when that variable is set, so a child cannot start a subagent.
+The generated `~/.pi/agent/AGENTS.md` has the same review context as
+Grok. These limits are not a filesystem sandbox. See
+[Pi extensions](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/extensions.md).
+
 `my-plan` and `my-research` dispatch `_my-explorer` for read-only code and web
-research. Each harness that installs it gives it read, search, shell, and web
-tools.
+research. Each harness that installs it gives it read, search, and shell
+tools, and web tools when the harness has them.
 Explorer profiles omit native edit tools or restrict edit permissions. It is
-read-only by instruction on Claude, OpenCode, Copilot, and Grok. The Grok
+read-only by instruction on Claude, OpenCode, Copilot, Grok, and Pi. The Grok
 explorer profile disables MCP access. Grok `web_fetch`, used by the explorer,
 the checker, and the security reviewer, works only when `features.web_fetch`
 is on.
@@ -366,8 +385,6 @@ block in the conversation.
 `my-write` check required capabilities before work.
 They stop as unsupported when their required subagents or roles are absent.
 They do not replace independent review with self-review or sequential execution.
-Pi has no native subagents, so the Pi adapter installs no specialist roles.
-Those skills stop as unsupported there. The other skills work.
 An approved `my-build` task list authorizes one commit per finished task.
 The coordinator follows `my-commit` as soon as that task's tests pass,
 the reviewer approves, and the enforcer approves. It does not wait for
@@ -468,9 +485,10 @@ Check native discovery after installation:
 - Claude: inspect `/memory`, `/context`, and available skills.
 - Copilot: inspect `/instructions`, `copilot skill list`, and custom agents.
 - Grok: run `grok inspect --json` to inspect instructions, skills, and agents.
-- Pi: inspect the startup diagnostics, then run `/skill:my-commit`.
+- Pi: inspect the startup diagnostics, then run `/skill:my-commit`. Ask Pi
+  which agents its `subagent` tool lists.
 
-The suite is 94 tests. When `grok` is on `PATH`, native discovery checks the
+The suite is 95 tests. When `grok` is on `PATH`, native discovery checks the
 nine specialist definitions and the fifteen installed skills in isolated
 homes. It sends no model requests. `my-ai-toolkit` stays undiscovered. Active
 instructions contain one rules body and one persona when the Claude adapter
@@ -483,6 +501,12 @@ retries discovery with `--sandbox off`. The native check also discovers the
 secret-read rules. Actual sandbox enforcement and Grok specialist execution
 remain unverified. Interactive Claude discovery remains unverified. The
 suite does not launch OpenCode or Copilot.
+
+When `pi` is on `PATH`, the suite runs Pi against a local fake model. The
+parent dispatches a role, and the test checks the tools that the child
+offers. It also checks that a child with `DOTFILES_PI_SUBAGENT` set, or
+with `--no-extensions`, has no `subagent` tool. It sends no real model
+requests.
 
 ## File layout
 
@@ -506,6 +530,7 @@ dotfiles/
 ├── .opencode/          # Native settings and metadata templates
 ├── .copilot/agents/    # Native specialist metadata
 ├── .grok/              # Native defaults, statusline, and templates
+├── .pi/                # Subagent extension and templates
 └── tests/              # Isolated installer checks and doc lint
 ```
 
