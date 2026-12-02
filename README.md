@@ -245,7 +245,7 @@ Pi uses `PI_CODING_AGENT_DIR`, with `~/.pi/agent` as the default.
 | `.pi/templates/agents/`                 | Native Pi specialist metadata, outside discovery.              |
 | `.pi/my-subagents.ts`                   | Pi `subagent` tool, outside project extension discovery.       |
 | `.pi/my-footer.ts`                      | Pi one-line footer in the Claude statusline order.             |
-| `.pi/my-catppuccin.json`                | Pi Catppuccin Mocha theme.                                     |
+| `.pi/my-gruvbox.json`                   | Pi Gruvbox Dark theme.                                         |
 | `.pi/my-typescript-lsp.ts`              | Pi TypeScript diagnostics, hover, and definition tools.        |
 
 Rules keep changes small, reuse existing code, require verification, and report
@@ -360,10 +360,10 @@ The generated `~/.pi/agent/AGENTS.md` has the same review context as
 Grok. These limits are not a filesystem sandbox. See
 [Pi extensions](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/extensions.md).
 
-The Pi adapter also links the `my-catppuccin` theme into
-`~/.pi/agent/themes`. It uses the
-[Catppuccin Mocha](https://github.com/catppuccin/catppuccin) palette,
-which is MIT licensed. The installer sets `"theme": "my-catppuccin"` in
+The Pi adapter also links the `my-gruvbox` theme into
+`~/.pi/agent/themes`. It uses the medium-contrast dark
+[Gruvbox](https://github.com/morhetz/gruvbox) palette (background `#282828`),
+which is MIT licensed. The installer sets `"theme": "my-gruvbox"` in
 `~/.pi/agent/settings.json` only when that file has no `theme`. It keeps
 every other key and saves the old file as `settings.json.bak`. A settings
 file that is not a JSON object stays unchanged, and the installer warns.

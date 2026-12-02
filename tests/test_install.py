@@ -235,8 +235,8 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(os.readlink(extension), str(ROOT / '.pi/my-subagents.ts'))
         for name in ['my-footer', 'my-typescript-lsp']:
             self.assertEqual(os.readlink(pi / f'extensions/{name}.ts'), str(ROOT / f'.pi/{name}.ts'))
-        self.assertEqual(os.readlink(pi / 'themes/my-catppuccin.json'), str(ROOT / '.pi/my-catppuccin.json'))
-        self.assertEqual(json.loads((pi / 'settings.json').read_text()), {'theme': 'my-catppuccin'})
+        self.assertEqual(os.readlink(pi / 'themes/my-gruvbox.json'), str(ROOT / '.pi/my-gruvbox.json'))
+        self.assertEqual(json.loads((pi / 'settings.json').read_text()), {'theme': 'my-gruvbox'})
         read_tools = {'read', 'grep', 'find', 'ls'}
         for role, extra in [('implementer', {'edit', 'write', 'bash'}), ('explorer', {'bash'}),
                             ('reviewer', set()), ('enforcer', set()), ('security-reviewer', set()),
@@ -321,8 +321,8 @@ class InstallerTests(unittest.TestCase):
             self.assertIn('TS2322', run(self.env['PATH']))
 
     def test_pi_theme_file(self):
-        theme = json.loads((ROOT / '.pi/my-catppuccin.json').read_text())
-        self.assertEqual(theme['name'], 'my-catppuccin')
+        theme = json.loads((ROOT / '.pi/my-gruvbox.json').read_text())
+        self.assertEqual(theme['name'], 'my-gruvbox')
         self.assertEqual(theme['appearance'], 'dark')
         self.assertEqual(len(theme['colors']), 56)  # 51 required, 5 optional
         for role, value in theme['colors'].items():
@@ -337,7 +337,7 @@ class InstallerTests(unittest.TestCase):
         pi = self.home / '.pi/agent'
         pi.mkdir(parents=True)
         settings = pi / 'settings.json'
-        for before, after in [('{"defaultModel": "x"}', {'defaultModel': 'x', 'theme': 'my-catppuccin'}),
+        for before, after in [('{"defaultModel": "x"}', {'defaultModel': 'x', 'theme': 'my-gruvbox'}),
                               ('{"theme": "dark", "defaultModel": "x"}', {'theme': 'dark', 'defaultModel': 'x'})]:
             with self.subTest(before=before):
                 settings.write_text(before)

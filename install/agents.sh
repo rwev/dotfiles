@@ -244,8 +244,8 @@ install_grok() {
 
 # Select the theme when settings.json has no theme. Keep every other key.
 install_pi_theme() {
-  local theme="$DOTFILES_DIR/.pi/my-catppuccin.json" settings="$PI_DIR/settings.json" name tmp
-  link_file "$theme" "$PI_DIR/themes/my-catppuccin.json"
+  local theme="$DOTFILES_DIR/.pi/my-gruvbox.json" settings="$PI_DIR/settings.json" name tmp
+  link_file "$theme" "$PI_DIR/themes/my-gruvbox.json"
   if $DRY_RUN; then
     info "Selecting Pi theme in $settings when unset"
     return
