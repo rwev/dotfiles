@@ -56,7 +56,7 @@ Options:
                      --agents-only.
   --agents-only      Run only the agents module. Use with no other module flag.
   --tools=LIST       Agent harnesses, comma-separated: claude, opencode,
-                     copilot, grok. Default: claude,grok. Use "universal"
+                     copilot, grok, pi. Default: claude,grok. Use "universal"
                      alone for the shared ~/.agents layer only. Needs the
                      agents module.
   --dry-run          Print what would change. Change nothing.
@@ -69,6 +69,7 @@ Environment:
   XDG_CONFIG_HOME    OpenCode config is $XDG_CONFIG_HOME/opencode
                      (default: $HOME/.config/opencode).
   GROK_HOME          Grok config dir (default: $HOME/.grok).
+  PI_CODING_AGENT_DIR  Pi config dir (default: $HOME/.pi/agent).
   XDG_DATA_HOME      antidote dir is $XDG_DATA_HOME/antidote
                      (default: $HOME/.local/share/antidote).
   SHELL              The shell module skips chsh if this is already zsh.
@@ -78,7 +79,7 @@ Examples:
   bash install.sh --everything     # install all modules
   bash install.sh --git --zshrc
   bash install.sh --agents-only
-  bash install.sh --agents --tools=claude,opencode,copilot,grok
+  bash install.sh --agents --tools=claude,opencode,copilot,grok,pi
 USAGE
 }
 
@@ -146,7 +147,7 @@ if $RUN_AGENTS || $TOOLS_GIVEN; then
   IFS=, read -r -a SELECTED_TOOLS <<< "$TOOLS"
   for tool in "${SELECTED_TOOLS[@]}"; do
     case "$tool" in
-      claude|opencode|copilot|grok) ;;
+      claude|opencode|copilot|grok|pi) ;;
       universal) [[ "$TOOLS" == universal ]] || { printf 'universal must be used alone\n' >&2; exit 1; } ;;
       *) printf 'Unknown tool: %s\n' "$tool" >&2; exit 1 ;;
     esac
@@ -162,6 +163,7 @@ CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 COPILOT_DIR="${COPILOT_HOME:-$HOME/.copilot}"
 OPENCODE_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
 GROK_DIR="${GROK_HOME:-$HOME/.grok}"
+PI_DIR="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}"
 
 source "$DOTFILES_DIR/install/common.sh"
 source "$DOTFILES_DIR/install/agent-config.sh"

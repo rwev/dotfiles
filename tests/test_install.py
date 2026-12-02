@@ -68,7 +68,7 @@ class InstallerTests(unittest.TestCase):
         self.home.mkdir()
         self.env = {k: v for k, v in os.environ.items() if k not in {
             'CLAUDE_CONFIG_DIR', 'COPILOT_HOME', 'XDG_CONFIG_HOME',
-            'GROK_HOME', 'XDG_DATA_HOME'}}
+            'GROK_HOME', 'PI_CODING_AGENT_DIR', 'XDG_DATA_HOME'}}
         self.env['HOME'] = str(self.home)
         self.root = ROOT
 
@@ -106,6 +106,7 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(before, self.snapshot())
         self.assertFalse((self.home / '.zshrc').exists())
         self.assertFalse((self.home / '.grok').exists())
+        self.assertFalse((self.home / '.pi').exists())
         self.assertFalse((self.home / '.copilot/config.json').exists())
         self.assertEqual(json.loads((self.home / '.claude/settings.json').read_text()),
                          json.loads((ROOT / '.claude/settings.json').read_text()))
@@ -136,16 +137,16 @@ class InstallerTests(unittest.TestCase):
         hint = 'List excluded harnesses in --tools to install them, e.g. --tools='
         for args, installed, excluded, example in [
             ((), 'Installed harnesses: claude, grok',
-             'Excluded harnesses: opencode, copilot', 'claude,grok,opencode'),
+             'Excluded harnesses: opencode, copilot, pi', 'claude,grok,opencode'),
             (('--dry-run',), 'Would install harnesses: claude, grok',
-             'Excluded harnesses: opencode, copilot', 'claude,grok,opencode'),
+             'Excluded harnesses: opencode, copilot, pi', 'claude,grok,opencode'),
             (('--tools=grok,opencode',), 'Installed harnesses: opencode, grok',
-             'Excluded harnesses: claude, copilot', 'opencode,grok,claude'),
+             'Excluded harnesses: claude, copilot, pi', 'opencode,grok,claude'),
             (('--tools=claude,opencode,copilot',),
              'Installed harnesses: claude, opencode, copilot',
-             'Excluded harnesses: grok', 'claude,opencode,copilot,grok'),
+             'Excluded harnesses: grok, pi', 'claude,opencode,copilot,grok'),
             (('--tools=universal',), 'Installed harnesses: none (shared layer only)',
-             'Excluded harnesses: claude, opencode, copilot, grok', 'claude'),
+             'Excluded harnesses: claude, opencode, copilot, grok, pi', 'claude'),
         ]:
             with self.subTest(args=args):
                 output = self.install(*args).stdout
@@ -153,8 +154,8 @@ class InstallerTests(unittest.TestCase):
                 self.assertEqual(output.count(excluded + '\n'), 1)
                 self.assertEqual(output.count(hint), 1)
                 self.assertIn(hint + example + '\n', output)
-        output = self.install('--tools=claude,opencode,copilot,grok').stdout
-        self.assertIn('Installed harnesses: claude, opencode, copilot, grok', output)
+        output = self.install('--tools=claude,opencode,copilot,grok,pi').stdout
+        self.assertIn('Installed harnesses: claude, opencode, copilot, grok, pi', output)
         self.assertIn('Excluded harnesses: none', output)
         self.assertNotIn(hint, output)
 
@@ -213,11 +214,44 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual((grok / 'statusline.sh').resolve(), ROOT / '.grok' / 'statusline.sh')
         self.assertTrue(os.access(grok / 'statusline.sh', os.X_OK))
         self.assertTrue((self.home / '.claude/CLAUDE.md').is_file())
-        for path in ['.config/opencode', '.copilot']:
+        for path in ['.config/opencode', '.copilot', '.pi']:
             self.assertFalse((self.home / path).exists(), path)
         before = self.snapshot()
         self.install()
         self.assertEqual(before, self.snapshot())
+
+    def test_pi_instructions_only(self):
+        pi = self.home / '.pi/agent'
+        self.install('--tools=pi')
+        instructions = (pi / 'AGENTS.md').read_text()
+        self.assertIn('Global rules', instructions)
+        self.assertEqual(instructions.count('## Tone'), 1)
+        self.assertEqual(sorted(p.name for p in pi.iterdir()), ['AGENTS.md'])
+        self.assertEqual(len(list((self.home / '.agents/skills').iterdir())), 15)
+        self.assertFalse((self.home / '.pi/agent/skills').exists())
+        for path in ['.claude', '.grok', '.copilot', '.config/opencode']:
+            self.assertFalse((self.home / path).exists(), path)
+        before = self.snapshot()
+        self.install('--tools=pi')
+        self.assertEqual(before, self.snapshot())
+        self.install('--tools=pi', '--dry-run')
+        self.assertEqual(before, self.snapshot())
+
+    def test_pi_custom_home_and_local_override(self):
+        pi = self.home / 'custom pi'
+        self.env['PI_CODING_AGENT_DIR'] = str(pi)
+        pi.mkdir()
+        (pi / 'AGENTS.md').write_text('existing Pi instructions\n')
+        (pi / 'AGENTS.local.md').write_text('local Pi instructions\n')
+        (pi / 'auth.json').write_text('{}')
+        self.install('--tools=pi')
+        instructions = (pi / 'AGENTS.md').read_text()
+        self.assertIn('Global rules', instructions)
+        self.assertIn('local Pi instructions', instructions)
+        self.assertIn('existing Pi instructions', instructions)
+        self.assertEqual((pi / 'AGENTS.md.bak').read_text(), 'existing Pi instructions\n')
+        self.assertEqual((pi / 'auth.json').read_text(), '{}')
+        self.assertFalse((self.home / '.pi').exists())
 
     def test_grok_custom_home(self):
         grok = self.home / 'custom grok'

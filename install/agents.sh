@@ -242,9 +242,14 @@ install_grok() {
   link_file "$DOTFILES_DIR/.grok/statusline.sh" "$GROK_DIR/statusline.sh"
 }
 
+install_pi() {
+  ensure_directory "$PI_DIR"
+  install_instructions "$PI_DIR/AGENTS.md" true
+}
+
 summarize_harnesses() {
   local tool installed="" excluded="" example
-  for tool in claude opencode copilot grok; do
+  for tool in claude opencode copilot grok pi; do
     if [[ ",$TOOLS," == *",$tool,"* ]]; then
       installed+="${installed:+, }$tool"
     else
@@ -271,6 +276,7 @@ install_agents() {
       opencode) install_opencode ;;
       copilot) install_copilot ;;
       grok) install_grok ;;
+      pi) install_pi ;;
     esac
   done
   summarize_harnesses
