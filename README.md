@@ -244,6 +244,9 @@ Pi uses `PI_CODING_AGENT_DIR`, with `~/.pi/agent` as the default.
 | `.grok/statusline.sh`                   | Model, effort, project, branch, context use, and session cost. |
 | `.pi/templates/agents/`                 | Native Pi specialist metadata, outside discovery.              |
 | `.pi/my-subagents.ts`                   | Pi `subagent` tool, outside project extension discovery.       |
+| `.pi/my-footer.ts`                      | Pi one-line footer in the Claude statusline order.             |
+| `.pi/my-gruvbox.json`                   | Pi Gruvbox Dark theme.                                         |
+| `.pi/my-typescript-lsp.ts`              | Pi TypeScript diagnostics, hover, and definition tools.        |
 
 Rules keep changes small, reuse existing code, require verification, and report
 failures honestly. Explicit user instructions override these personal defaults.
@@ -356,6 +359,41 @@ no tool when that variable is set, so a child cannot start a subagent.
 The generated `~/.pi/agent/AGENTS.md` has the same review context as
 Grok. These limits are not a filesystem sandbox. See
 [Pi extensions](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/extensions.md).
+
+The Pi adapter also links the `my-gruvbox` theme into
+`~/.pi/agent/themes`. It uses the medium-contrast dark
+[Gruvbox](https://github.com/morhetz/gruvbox) palette (background `#282828`),
+which is MIT licensed. The installer sets `"theme": "my-gruvbox"` in
+`~/.pi/agent/settings.json` only when that file has no `theme`. It keeps
+every other key and saves the old file as `settings.json.bak`. A settings
+file that is not a JSON object stays unchanged, and the installer warns.
+The `my-footer` extension replaces Pi's two-line footer with one line in
+the order of the Claude statusline: model, directory, git branch, session
+cost, and context use. It adds the thinking level after the model, and
+it shows the statuses that other extensions set. Context use turns
+yellow above 70% and red above 90%. Pi does not report the Claude
+statusline's line counts or session limit. The footer is Pi code, so it
+does not run the Claude script. Subagent children start with
+`--no-extensions` and print mode has no footer, so the footer does not
+affect them. Select another theme with `/settings`; the installer keeps
+that choice. See [Pi themes](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/themes.md).
+
+Pi has no built-in language server support. The `my-typescript-lsp`
+extension adds `ts_diagnostics`, `ts_hover`, and `ts_definition`. It runs
+`tsc --lsp --stdio`, the language server inside
+[TypeScript 7](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/),
+one process for each project root. It starts that process on first use and
+stops it when the session ends. After a `write` or `edit` of a TypeScript or
+JavaScript file, the errors in that file join the tool result. The
+extension prefers a project's own `node_modules/.bin/tsc`, then `tsc` on
+`PATH`. It needs version 7 or newer. `typescript-language-server` does not
+work with TypeScript 7. When no such `tsc` exists, the installer warns, the
+extension adds no tools, and Pi shows a notice at startup. Install one with
+`npm i -g typescript`. The installer never runs npm. Subagent children start
+with `--no-extensions`, so they have no TypeScript tools. They can run `tsc`
+through `bash` when their role allows it. Community packages such as
+`pi-lsp-extension` cover more languages. The installer does not use them,
+because they run unreviewed third-party code with full permissions.
 
 `my-plan` and `my-research` dispatch `_my-explorer` for read-only code and web
 research. Each harness that installs it gives it read, search, and shell
@@ -488,7 +526,7 @@ Check native discovery after installation:
 - Pi: inspect the startup diagnostics, then run `/skill:my-commit`. Ask Pi
   which agents its `subagent` tool lists.
 
-The suite is 95 tests. When `grok` is on `PATH`, native discovery checks the
+The suite is 98 tests. When `grok` is on `PATH`, native discovery checks the
 nine specialist definitions and the fifteen installed skills in isolated
 homes. It sends no model requests. `my-ai-toolkit` stays undiscovered. Active
 instructions contain one rules body and one persona when the Claude adapter
@@ -505,8 +543,9 @@ suite does not launch OpenCode or Copilot.
 When `pi` is on `PATH`, the suite runs Pi against a local fake model. The
 parent dispatches a role, and the test checks the tools that the child
 offers. It also checks that a child with `DOTFILES_PI_SUBAGENT` set, or
-with `--no-extensions`, has no `subagent` tool. It sends no real model
-requests.
+with `--no-extensions`, has no `subagent` tool. A second test checks that
+the TypeScript tools appear only when a TypeScript 7 `tsc` exists, and that
+`ts_diagnostics` reports an error. It sends no real model requests.
 
 ## File layout
 
@@ -530,7 +569,7 @@ dotfiles/
 ├── .opencode/          # Native settings and metadata templates
 ├── .copilot/agents/    # Native specialist metadata
 ├── .grok/              # Native defaults, statusline, and templates
-├── .pi/                # Subagent extension and templates
+├── .pi/                # Subagent and footer extensions, theme, and templates
 └── tests/              # Isolated installer checks and doc lint
 ```
 
