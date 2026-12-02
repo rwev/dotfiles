@@ -104,7 +104,7 @@ bash ~/dotfiles/install.sh --git --zshrc
 bash ~/dotfiles/install.sh --agents-only
 
 # Agents with an explicit harness list.
-bash ~/dotfiles/install.sh --agents --tools=claude,opencode,copilot,grok
+bash ~/dotfiles/install.sh --agents --tools=claude,opencode,copilot,grok,pi
 ```
 
 More `--agents-only` examples are under "Install or update agents only".
@@ -176,11 +176,13 @@ See the [Agent Skills specification](https://agentskills.io/specification) and
 | OpenCode      | `~/.config/opencode/AGENTS.md`               | Reads `~/.agents/skills`. [Docs](https://opencode.ai/docs/skills/).                                                    |
 | Copilot CLI   | `~/.copilot/copilot-instructions.md`         | Reads `~/.agents/skills`. [Docs](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills). |
 | Grok Build    | `~/.grok/AGENTS.md`                          | Reads `~/.agents/skills`. [Docs](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/08-skills.md). |
+| Pi            | `~/.pi/agent/AGENTS.md`                      | Reads `~/.agents/skills`. [Docs](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/skills.md). |
 
 Native instruction loading differs. See [Claude memory](https://code.claude.com/docs/en/memory),
 [OpenCode rules](https://opencode.ai/docs/rules/),
 [Copilot instructions](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions), and
-[Grok project rules](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/12-project-rules.md).
+[Grok project rules](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/12-project-rules.md), and
+[Pi configuration](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/configuration.md).
 
 Personas and specialist roles have no common discovery format. Their prompt
 bodies are shared. Each harness template holds only that harness's frontmatter.
@@ -201,13 +203,13 @@ bash install.sh --agents-only --dry-run
 # Install shared content only, for explicit loading.
 bash install.sh --agents-only --tools=universal
 
-# Install all four adapters.
-bash install.sh --agents-only --tools=claude,opencode,copilot,grok
+# Install all five adapters.
+bash install.sh --agents-only --tools=claude,opencode,copilot,grok,pi
 ```
 
 `--agents-only` skips packages, shell changes, and unrelated dotfiles.
 `--tools` also selects adapters during the normal full bootstrap. Omit it to
-select Claude and Grok Build. OpenCode and Copilot install only when
+select Claude and Grok Build. OpenCode, Copilot, and Pi install only when
 you list them. `--tools` replaces the default list. To keep Claude
 and Grok, list them too. Every selection installs the shared layer. Use
 `universal` alone. No common launch wrapper is installed.
@@ -220,6 +222,7 @@ OpenCode uses `$XDG_CONFIG_HOME/opencode` (default `~/.config/opencode`).
 Grok Build uses `GROK_HOME` directly, with `~/.grok` as the default. It still
 reads shared skills from `~/.agents/skills` with a custom home. The installer
 does not create duplicate Grok skill links.
+Pi uses `PI_CODING_AGENT_DIR`, with `~/.pi/agent` as the default.
 
 ### Sources and defaults
 
@@ -247,7 +250,7 @@ The default persona is `my-humble-servant`. Each adapter supplies it once:
 
 - Claude uses a generated native output style; global instructions contain rules only.
 - OpenCode loads the neutral persona through its `instructions` setting.
-- Copilot and Grok receive rules plus the persona in global instructions.
+- Copilot, Grok, and Pi receive rules plus the persona in global instructions.
 
 Existing model, reasoning, permission, memory, plugin, and UI defaults stay in
 place. Copilot keeps vendor runtime defaults. The installer adds no
@@ -363,6 +366,8 @@ block in the conversation.
 `my-write` check required capabilities before work.
 They stop as unsupported when their required subagents or roles are absent.
 They do not replace independent review with self-review or sequential execution.
+Pi has no native subagents, so the Pi adapter installs no specialist roles.
+Those skills stop as unsupported there. The other skills work.
 An approved `my-build` task list authorizes one commit per finished task.
 The coordinator follows `my-commit` as soon as that task's tests pass,
 the reviewer approves, and the enforcer approves. It does not wait for
@@ -409,6 +414,7 @@ Global instruction overrides are appended from these machine-local files:
 | OpenCode      | `~/.config/opencode/AGENTS.local.md`                      |
 | Copilot CLI   | `~/.copilot/copilot-instructions.local.md`                |
 | Grok Build    | `~/.grok/AGENTS.local.md`                                 |
+| Pi            | `~/.pi/agent/AGENTS.local.md`                             |
 
 These paths follow custom native homes when set. Pre-existing unmanaged global
 instructions are saved and imported into the local instruction file.
@@ -462,8 +468,9 @@ Check native discovery after installation:
 - Claude: inspect `/memory`, `/context`, and available skills.
 - Copilot: inspect `/instructions`, `copilot skill list`, and custom agents.
 - Grok: run `grok inspect --json` to inspect instructions, skills, and agents.
+- Pi: inspect the startup diagnostics, then run `/skill:my-commit`.
 
-The suite is 92 tests. When `grok` is on `PATH`, native discovery checks the
+The suite is 94 tests. When `grok` is on `PATH`, native discovery checks the
 nine specialist definitions and the fifteen installed skills in isolated
 homes. It sends no model requests. `my-ai-toolkit` stays undiscovered. Active
 instructions contain one rules body and one persona when the Claude adapter
