@@ -229,9 +229,14 @@ class InstallerTests(unittest.TestCase):
         self.assertIn('Global rules', instructions)
         self.assertEqual(instructions.count('## Tone'), 1)
         self.assertIn('## Subagent review context', instructions)
-        self.assertEqual(sorted(p.name for p in pi.iterdir()), ['AGENTS.md', 'agents', 'extensions'])
+        self.assertEqual(sorted(p.name for p in pi.iterdir()),
+                         ['AGENTS.md', 'agents', 'extensions', 'settings.json', 'themes'])
         extension = pi / 'extensions/my-subagents.ts'
         self.assertEqual(os.readlink(extension), str(ROOT / '.pi/my-subagents.ts'))
+        for name in ['my-footer', 'my-typescript-lsp']:
+            self.assertEqual(os.readlink(pi / f'extensions/{name}.ts'), str(ROOT / f'.pi/{name}.ts'))
+        self.assertEqual(os.readlink(pi / 'themes/my-catppuccin.json'), str(ROOT / '.pi/my-catppuccin.json'))
+        self.assertEqual(json.loads((pi / 'settings.json').read_text()), {'theme': 'my-catppuccin'})
         read_tools = {'read', 'grep', 'find', 'ls'}
         for role, extra in [('implementer', {'edit', 'write', 'bash'}), ('explorer', {'bash'}),
                             ('reviewer', set()), ('enforcer', set()), ('security-reviewer', set()),
@@ -253,6 +258,99 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(before, self.snapshot())
         self.install('--tools=pi', '--dry-run')
         self.assertEqual(before, self.snapshot())
+
+    @unittest.skipUnless(shutil.which('pi'), 'Pi CLI is not installed')
+    def test_pi_typescript_tools(self):
+        tsc = shutil.which('tsc')
+        has_tsc7 = tsc and subprocess.run([tsc, '--version'], capture_output=True, text=True).stdout.startswith('Version 7')
+        calls = []
+
+        class FakeModel(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+                tools = [tool['function']['name'] for tool in body.get('tools', [])]
+                results = [m['content'] for m in body['messages'] if m['role'] == 'tool']
+                calls.append(tools)
+                if 'ts_diagnostics' in tools and not results:
+                    arguments = json.dumps({'path': 'bad.ts'})
+                    delta = {'tool_calls': [{'index': 0, 'id': 'call', 'type': 'function',
+                                             'function': {'name': 'ts_diagnostics', 'arguments': arguments}}]}
+                    finish = 'tool_calls'
+                else:
+                    delta, finish = {'content': json.dumps(results) if results else 'tools=' + ','.join(tools)}, 'stop'
+                events = [{'choices': [{'index': 0, 'delta': {'role': 'assistant', **delta}}]},
+                          {'choices': [{'index': 0, 'delta': {}, 'finish_reason': finish}]}]
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/event-stream')
+                self.end_headers()
+                for event in events:
+                    self.wfile.write(b'data: ' + json.dumps(event).encode() + b'\n\n')
+                self.wfile.write(b'data: [DONE]\n\n')
+
+        server = ThreadingHTTPServer(('127.0.0.1', 0), FakeModel)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.install('--tools=pi')
+        (self.home / '.pi/agent/models.json').write_text(json.dumps({'providers': {'fake': {
+            'baseUrl': f'http://127.0.0.1:{server.server_port}/v1', 'api': 'openai-completions',
+            'apiKey': 'unused', 'models': [{'id': 'fake'}]}}}))
+        project = self.home / 'project'
+        project.mkdir()
+        (project / 'tsconfig.json').write_text('{"compilerOptions": {"strict": true}}')
+        (project / 'bad.ts').write_text('export const n: string = 1;\n')
+        bare = self.home / 'bare-bin'
+        bare.mkdir()
+        for tool in ['pi', 'node']:
+            (bare / tool).symlink_to(shutil.which(tool))
+
+        def run(path):
+            calls.clear()
+            result = subprocess.run(['pi', '--offline', '--no-session', '-p', '--model', 'fake/fake', 'Check bad.ts.'],
+                                    cwd=project, env={**self.env, 'PATH': path}, capture_output=True,
+                                    text=True, timeout=120)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            return result.stdout
+
+        run(str(bare))
+        self.assertEqual(calls[0], ['read', 'bash', 'edit', 'write', 'subagent'])
+        if has_tsc7:
+            self.assertIn('TS2322', run(self.env['PATH']))
+
+    def test_pi_theme_file(self):
+        theme = json.loads((ROOT / '.pi/my-catppuccin.json').read_text())
+        self.assertEqual(theme['name'], 'my-catppuccin')
+        self.assertEqual(theme['appearance'], 'dark')
+        self.assertEqual(len(theme['colors']), 56)  # 51 required, 5 optional
+        for role, value in theme['colors'].items():
+            with self.subTest(role=role):
+                self.assertTrue(value in theme['vars'] or re.fullmatch(r'#[0-9a-f]{6}', value), value)
+        for name, value in theme['vars'].items():
+            with self.subTest(var=name):
+                self.assertRegex(value, r'^#[0-9a-f]{6}$')
+                self.assertIn(name, theme['colors'].values())
+
+    def test_pi_theme_setting_keeps_user_choices(self):
+        pi = self.home / '.pi/agent'
+        pi.mkdir(parents=True)
+        settings = pi / 'settings.json'
+        for before, after in [('{"defaultModel": "x"}', {'defaultModel': 'x', 'theme': 'my-catppuccin'}),
+                              ('{"theme": "dark", "defaultModel": "x"}', {'theme': 'dark', 'defaultModel': 'x'})]:
+            with self.subTest(before=before):
+                settings.write_text(before)
+                self.install('--tools=pi')
+                self.assertEqual(json.loads(settings.read_text()), after)
+                self.install('--tools=pi')
+                self.assertEqual(json.loads(settings.read_text()), after)
+        self.assertEqual(json.loads((pi / 'settings.json.bak').read_text()), {'defaultModel': 'x'})
+        settings.write_text('[1]')
+        result = self.install('--tools=pi')
+        self.assertEqual(settings.read_text(), '[1]')
+        self.assertIn('no Pi theme selected', result.stdout)
+        self.assertEqual(list(pi.glob('settings.json.tmp.*')), [])
 
     def test_pi_custom_home_and_local_override(self):
         pi = self.home / 'custom pi'
