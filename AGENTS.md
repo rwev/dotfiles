@@ -79,22 +79,27 @@ linked files for the rules.
 2. **Approve.** Show the task list and wait. That go-ahead authorizes
    one commit per finished task. The rule is in
    `.agents/skills/my-build/SKILL.md`.
-3. **Implement.** Dispatch `_my-implementer` for each ready task. It
+3. **Check.** Confirm the branch and repo state. Note pre-existing
+   changes and whether tests already pass.
+4. **Implement.** Dispatch `_my-implementer` for each ready task. It
    writes one task and reports changed paths. It writes a failing test
    first when the task has testable behavior. Docs, config, and
    scaffolding are implemented directly. It does not commit. See
    `.agents/agents/_my-implementer.md`.
-4. **Review.** Dispatch a fresh `_my-reviewer` on each new or changed
+5. **Join.** Join the writers, freeze the task diff, and run the tests
+   and shared checks.
+6. **Review.** Dispatch a fresh `_my-reviewer` on each new or changed
    diff. Then follow
-   [fix-cap](.agents/references/orchestration.md#fix-cap). A fresh
-   `_my-enforcer` runs only after that reviewer approves.
-5. **Commit.** As soon as the task is completed, follow
+   [fix-cap](.agents/references/orchestration.md#fix-cap).
+7. **Enforce.** After that reviewer approves, dispatch a fresh
+   `_my-enforcer` on the task's frozen diff. Then follow fix-cap.
+8. **Commit.** As soon as the task is completed, follow
    `.agents/skills/my-commit/SKILL.md`. Do not wait for the other tasks,
    and do not ask again. The gate is
    [task-commit](.agents/references/orchestration.md#task-commit).
-6. **Final review.** After every task is committed, review the full
-   range. A fix from that pass is a new task. Run steps 3 to 5 for it.
-7. **Hand off.** Point at `my-pr`. Do not push. Leave the pull request
+9. **Final review.** After every task is committed, review the full
+   range. A fix from that pass is a new task. Run steps 4 to 8 for it.
+10. **Hand off.** Point at `my-pr`. Do not push. Leave the pull request
    unopened.
 
 `my-build` requires `_my-explorer`, `_my-implementer`, `_my-reviewer`,

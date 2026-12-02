@@ -28,15 +28,17 @@ Do not edit files or write code. Follow
    [Parallel fan-out](~/.agents/references/orchestration.md#parallel-fan-out)
    with full task context and non-overlapping scopes (for example: target
    code and patterns, callers and integration boundaries, existing tests and
-   seams, external docs). Merge findings before deciding.
-2. Enumerate every open decision across:
+   seams, external docs). Keep raw search noise out of your context.
+   Merge findings before deciding.
+2. Enumerate every open decision, including ones never raised, across:
    - **Technical** — approach, libraries, patterns, data model/API shape.
    - **Behavioral** — edge cases, defaults, error handling, invalid input.
    - **Scope** — in vs. out; adjacent work that must not be touched.
    - **Consequence** — hard-to-reverse or high blast-radius choices.
 3. Triage each decision by importance and rework cost:
    - **High importance + high rework cost** → must ask.
-   - **Low on either axis** → decide yourself with a one-line reason.
+   - **Low on either axis** → decide yourself with a one-line reason. Do
+     not ask just to be thorough.
    When unsure, ask.
 4. For each question to ask, prepare a recommended answer with a one-line
    reason, plus realistic alternatives and trade-offs.
@@ -45,9 +47,10 @@ Do not edit files or write code. Follow
    decisions revealed by an answer.
 6. Call out consequential risks that need no decision (perf, migration,
    security).
-7. Emit a `## Plan` block for `my-build`: files to change, decisions made
-   (asked and autonomous) with reasons, ordered tasks with owned paths,
-   blockers, test seams, and key `file:line` findings.
+7. Once every decision is resolved, write a `## Plan` block for
+   `my-build`: files to change, decisions made (asked and autonomous) with
+   reasons, ordered tasks with owned paths, blockers, test seams, and key
+   `file:line` findings.
 
 ## Rules
 

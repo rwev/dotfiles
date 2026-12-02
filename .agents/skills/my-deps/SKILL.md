@@ -17,7 +17,8 @@ unless asked.
    (run inline if narrow or unavailable):
    - **Codebase lane(s):** manifest/lockfile declaration and version range
      across workspace packages (do not assume root), `file:line` usages,
-     direct vs. transitive status, and stdlib/repo alternatives.
+     direct vs. transitive status, why the project needs it, and whether
+     removing it would break something.
    - **Upstream lane:** what the package provides, maintenance status,
      lighter alternatives, and known security advisories for the declared
      version.

@@ -9,7 +9,8 @@ description: >-
 ---
 
 Clean up only the working-tree diff (`git diff` plus staged) without
-changing behavior.
+changing behavior. Do not refactor unrelated code, change public APIs, or
+alter logic.
 
 ## Process
 
