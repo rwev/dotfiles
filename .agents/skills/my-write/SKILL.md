@@ -27,9 +27,11 @@ and the attempt limit in
 
 ## Process
 
-1. Agree the brief before a lane starts. It records audience, purpose,
-   genre (procedure, reference, report, or briefing), length, terms, the
-   questions to answer, a path outside `.agents`, and a style sheet. A
+1. Agree the brief before a lane starts. It records audience and what that
+   audience already knows, purpose, genre (procedure, reference, report, or
+   briefing), length, terms with definitions and acronym expansions, the
+   questions to answer, a path outside `.agents`, and a style sheet. Length
+   is a guide. Context the audience needs overrides it. A
    procedure points at the global
    [Writing prose](~/.agents/AGENTS.md#writing-prose) rules. Any other
    genre says to lead with the point and use one wording for one meaning.

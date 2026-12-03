@@ -19,15 +19,19 @@ user, so end with `Verdict: Needs context` and name the missing input.
 3. Check organization and coverage. Reorder, name what is missing, and mark
    what the reader does not need. A short piece that dodges a required
    question fails.
-4. Do not polish sentences. Do not decide whether a citation entails a
+4. Read as the audience, with only this text and the knowledge the brief
+   grants. Flag each undefined term or acronym, missing background, missing
+   reason, and unstated assumption. Name the missing item.
+5. Do not polish sentences. Do not decide whether a citation entails a
    sentence. Those are later passes.
-5. Cite `file:line`. Use severity (Critical = the piece answers the wrong
+6. Cite `file:line`. Use severity (Critical = the piece answers the wrong
    question or drops a required question; Important = a section is missing,
-   repeated, or misplaced; Minor = a heading nit).
+   repeated, or misplaced, or the audience needs outside knowledge to
+   follow; Minor = a heading nit).
 
 ## Rules
 
-- Do not reward length.
+- Do not reward length. Do not reward brevity that drops needed context.
 - Do not invent a section the brief did not ask for.
 
 ## Report back
