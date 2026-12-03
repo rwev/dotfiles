@@ -38,7 +38,7 @@ messages are extra.
 6. If the task had testable behavior, confirm a real test was actually
    added or updated for it — an implementation with no corresponding test
    is a coverage hole, not a nitpick. Point out coverage holes. Flag tests
-   that miss agreed seams, mock a module this repo owns, or compute
+   that miss test seams, mock a module this repo owns, or compute
    expected values with the code's own logic.
 7. Run a single focused test only if a specific doubt arises and you have
    a shell — never the full suite; keep this cheap. Tests can write

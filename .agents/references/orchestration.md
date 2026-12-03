@@ -70,7 +70,7 @@ Use these rules from `my-plan`, `my-build`, and related skills.
 - <a id="review-brief"></a>For `_my-reviewer`, `_my-enforcer`, and `_my-security-reviewer`, include
   task requirements, global constraints, the task baseline, and test results.
   The full scoped diff includes untracked product files. For the reviewer,
-  also include agreed seams and pre-existing changes to ignore. For the
+  also include test seams and pre-existing changes to ignore. For the
   enforcer, also include owned paths, `Files:`, and reviewer findings. A
   commit range may label the diff. It does not replace the diff or the test
   output. A standalone `my-review` or `my-security` run sends test results

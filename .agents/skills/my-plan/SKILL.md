@@ -47,11 +47,36 @@ Do not edit files or write code. Follow
    decisions revealed by an answer.
 6. Call out consequential risks that need no decision (perf, migration,
    security).
-7. Once every decision is resolved, write a `## Plan` block for
-   `my-build`: files to change, decisions made (asked and autonomous) with
-   reasons, ordered tasks with owned paths, blockers, test seams, and key
-   `file:line` findings.
+7. Once every decision is resolved, write the `## Plan` block.
 
 ## Rules
 
-Skip ceremony for trivial tasks once explored.
+For a trivial task, keep one row and the same fields.
+
+## Report back
+
+Write this block in the conversation:
+
+```
+## Plan
+
+## Decisions
+| Decision | Choice | Why |
+| -------- | ------ | --- |
+| <decision> | <asked or autonomous choice> | <one-line reason> |
+
+## Risks
+- <consequential risk, or "none">
+
+## Findings
+- <claim — file:line, or "none">
+
+## Tasks
+| ID | Goal | Depends | Owned paths | Test seams |
+| -- | ---- | ------- | ----------- | ---------- |
+| T1 | <goal> | <IDs or "none"> | <paths> | <seams> |
+```
+
+Right-size tasks so independent work fits the
+[fan-out cap](~/.agents/references/orchestration.md#fanout-cap).
+Stop after the plan; start `my-build` only if asked.

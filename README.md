@@ -416,8 +416,9 @@ allowed. Grok disables MCP on all four. These limits are not a filesystem
 sandbox.
 
 `my-plan`, `my-research`, and `my-build` keep no state on disk. `my-plan` hands
-off a `## Plan` block in the conversation. `my-research` hands off its answer
-block in the conversation.
+off a `## Plan` block in the conversation. `my-build` uses that block when it
+is for this task, or writes the same compact task list itself. It does not
+start `my-plan`. `my-research` hands off its answer block in the conversation.
 
 `my-plan`, `my-research`, `my-build`, `my-security`, `my-review`, and
 `my-write` check required capabilities before work.

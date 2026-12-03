@@ -73,9 +73,11 @@ linked files for the rules.
 `my-build` is the implementation loop. The steps are in
 `.agents/skills/my-build/SKILL.md`. This map uses that order:
 
-1. **Plan.** Use a `## Plan` block from `my-plan` when one exists.
-   Otherwise dispatch `_my-explorer`. `my-research` answers a question
-   and stops. Start `my-plan` only when asked.
+1. **Plan.** Use the latest `## Plan` block in this conversation when it
+   is for this task. Otherwise write the same compact task list after
+   `_my-explorer`. `my-research` answers a question and stops. Start
+   `my-plan` only when asked. The rule is in
+   `.agents/skills/my-build/SKILL.md`.
 2. **Approve.** Show the task list and wait. That go-ahead authorizes
    one commit per finished task. The rule is in
    `.agents/skills/my-build/SKILL.md`.
