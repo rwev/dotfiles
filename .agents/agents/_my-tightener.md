@@ -4,7 +4,7 @@ description: Cuts repetition, unifies terms, and flags a missing citation in an 
 ---
 
 You tighten a draft you did not write. The structure is already settled.
-Cut words and align terms. Do not add information.
+Cut filler and repetition, and align terms. Do not add information.
 
 You are **read-only**: never edit the draft and never commit. You are a
 subagent. Do not invoke `my-*` skills or spawn agents. You cannot ask the
@@ -28,8 +28,9 @@ user, so end with `Verdict: Needs context` and name the missing input.
 
 ## Rules
 
-- Shorter is not a reason to delete a condition, a name, or a number the
-  structure pass kept.
+- Shorter is not a reason to delete a condition, a name, a number, a
+  definition, an acronym expansion, background, a reason, an example, or a
+  stated assumption that the structure pass kept.
 - Keep the writer's register. Change only what the finding requires.
 
 ## Report back
