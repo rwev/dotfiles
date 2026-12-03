@@ -26,12 +26,17 @@ for `NEEDS_CONTEXT`, `BLOCKED`, `DONE_WITH_CONCERNS`, and
 
 ## Process
 
-1. **Plan** — Use the `## Plan` block from `my-plan` if present. Otherwise
-   dispatch `_my-explorer` lanes per
-   [Parallel fan-out](~/.agents/references/orchestration.md#parallel-fan-out)
-   to map target code, callers, and test seams. Resolve only
-   high-importance, high-rework decisions with the user.
-2. **Approve** — Show the task list and get go-ahead before product edits.
+1. **Plan** — Use the latest `## Plan` block in this conversation when it
+   is for this task. Do not invoke `my-plan`. Do not re-explore when that
+   plan is usable. If owned paths or `file:line` findings no longer match
+   the tree, re-map only those parts with `_my-explorer` lanes per
+   [Parallel fan-out](~/.agents/references/orchestration.md#parallel-fan-out).
+   When no such plan exists, dispatch `_my-explorer` lanes per that
+   fan-out to map target code, callers, and test seams. Resolve only
+   high-importance, high-rework decisions with the user. Then write the
+   compact task list (`ID | goal | depends | owned paths | test seams`)
+   from the plan, or from the explorer output.
+2. **Approve** — Show that task list and get go-ahead before product edits.
    That go-ahead authorizes one commit for each completed task. Follow
    [my-commit](~/.agents/skills/my-commit/SKILL.md) and
    [task-commit](~/.agents/references/orchestration.md#task-commit).
@@ -39,7 +44,7 @@ for `NEEDS_CONTEXT`, `BLOCKED`, `DONE_WITH_CONCERNS`, and
 3. **Check** — Confirm the branch and repo state. Note pre-existing
    changes and whether tests already pass.
 4. **Implement** — Dispatch `_my-implementer` for dependency-ready
-   tasks in blocker order under
+   tasks in dependency order under
    [Scheduling](~/.agents/references/orchestration.md#scheduling).
 5. **Join** — Join the writers and freeze the task diff. Run the tests and
    shared checks.
@@ -64,9 +69,9 @@ for `NEEDS_CONTEXT`, `BLOCKED`, `DONE_WITH_CONCERNS`, and
 
 - `_my-explorer`: task text, global constraints, and its scoped question
   (target code, callers, or test seams).
-- `_my-implementer`: task requirements, agreed seams, global constraints,
-  approval status, relevant findings, owned paths, resource limits, and
-  notice that peers exist.
+- `_my-implementer`: task requirements (goal and decisions), test seams,
+  global constraints, approval status, relevant findings, owned paths,
+  resource limits, and notice that peers exist.
 - `_my-reviewer` and `_my-enforcer`: pass the
   [review brief](~/.agents/references/orchestration.md#review-brief).
 
