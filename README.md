@@ -23,7 +23,7 @@ A run with no module flags is a dry run of every module. It writes nothing.
 Use `--everything` to install every module.
 
 ```bash
-git clone https://github.com/you/dotfiles.git ~/dotfiles
+git clone --recurse-submodules https://github.com/you/dotfiles.git ~/dotfiles
 bash ~/dotfiles/install.sh               # preview
 bash ~/dotfiles/install.sh --everything  # install
 ```
@@ -162,7 +162,7 @@ working-instruction convention. Our `~/.agents/AGENTS.md` is a canonical source,
 not a universally discovered global instruction file.
 
 The root `AGENTS.md` in this checkout tells agents how to change the repo.
-The workflow architecture is in that file. The installer does not copy it.
+It names the sources to edit. The installer does not copy it.
 
 Skills use the standard `SKILL.md` format: YAML metadata followed by Markdown.
 The specification defines the format, not one mandatory installation path.
@@ -184,10 +184,10 @@ Native instruction loading differs. See [Claude memory](https://code.claude.com/
 [Grok project rules](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/12-project-rules.md), and
 [Pi configuration](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/configuration.md).
 
-Personas and specialist roles have no common discovery format. Their prompt
-bodies are shared. Each harness template holds only that harness's frontmatter.
-The installer appends the shared body when it generates the native file.
-Portable content does not imply equal capabilities or permission enforcement.
+The persona is plain Markdown. Claude installs it as an output style from
+`.claude/templates/output-styles/`. OpenCode, Copilot, Grok, and Pi receive
+it through their instruction files. Skills and agents come from pstack and
+are linked unchanged. Portable content does not imply equal capabilities.
 
 ### Install or update agents only
 
@@ -228,22 +228,15 @@ Pi uses `PI_CODING_AGENT_DIR`, with `~/.pi/agent` as the default.
 
 | Source                                  | Purpose                                                        |
 | --------------------------------------- | -------------------------------------------------------------- |
-| `.agents/AGENTS.md`                     | Concise working rules, safety defaults, and verification.      |
-| `.agents/skills/my-*/SKILL.md`          | Fifteen installed workflows. `my-ai-toolkit` is repo-only.     |
+| `.agents/AGENTS.md`                     | Personal defaults. Points at the installed toolkit.            |
 | `.agents/personas/my-humble-servant.md` | Plain Markdown persona body.                                   |
-| `.agents/agents/_my-*.md`               | Nine shared specialist instruction bodies.                     |
-| `.agents/references/orchestration.md`   | Shared scheduling, build-loop, and recovery rules.             |
-| `.agents/references/terms.md`           | Glossary tokens, caps, file schemas, and anchor rules.         |
-| `.claude/templates/`                    | Native role and output-style metadata, outside discovery.      |
-| `.opencode/templates/agents/`           | Native role metadata, outside discovery.                       |
-| `.copilot/agents/`                      | Native Copilot role metadata.                                  |
+| `vendor/cursor-plugins/`                | Submodule. Only `pstack/` is installed. Other plugins stay.   |
+| `.claude/templates/output-styles/`      | Claude output style for the persona.                           |
 | `.claude/settings.json`                 | Existing Claude runtime defaults and statusline wiring.        |
 | `.opencode/opencode.json`               | Existing permissions and neutral persona instruction path.     |
-| `.grok/templates/agents/`               | Native Grok specialist metadata, outside discovery.            |
 | `.grok/config.toml`                     | Grok runtime defaults and command statusline wiring.           |
 | `.grok/statusline.sh`                   | Model, effort, project, branch, context use, and session cost. |
-| `.pi/templates/agents/`                 | Native Pi specialist metadata, outside discovery.              |
-| `.pi/my-subagents.ts`                   | Pi `subagent` tool, outside project extension discovery.       |
+| `.pi/my-subagents.ts`                   | Pi `subagent` tool. Loads the installed agent files.           |
 | `.pi/my-footer.ts`                      | Pi one-line footer in the Claude statusline order.             |
 | `.pi/my-gruvbox.json`                   | Pi Gruvbox Dark theme.                                         |
 | `.pi/my-typescript-lsp.ts`              | Pi TypeScript diagnostics, hover, and definition tools.        |
@@ -294,70 +287,26 @@ script omits them. It reads only the native payload, not private transcripts,
 and makes no network requests. See
 [statusline data](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/25-status-line.md).
 
-### Skills and specialist roles
+### Skills and agents
 
-| Skill                  | Purpose                                                        |
-| ---------------------- | -------------------------------------------------------------- |
-| `my-build`             | Implement each task, then commit it through `my-commit`.       |
-| `my-capture-knowledge` | Save session findings at the workspace root.                   |
-| `my-commit`            | Stage paths and commit. Used by hand and by `my-build`.        |
-| `my-debug`             | Diagnose a failure without applying a fix.                     |
-| `my-deps`              | Explain a dependency and its uses.                             |
-| `my-explain`           | Explain code or a concept.                                     |
-| `my-plan`              | Explore and scope work before coding.                          |
-| `my-pr`                | Prepare and open a pull request with approval.                 |
-| `my-research`          | Research a question and map the possibilities.                 |
-| `my-review`            | Review a diff with an independent reviewer.                    |
-| `my-security`          | Audit code with an independent reviewer.                       |
-| `my-test`              | Find and run the project's tests.                              |
-| `my-tidy`              | Clean the current diff without behavior changes.               |
-| `my-wip`               | Save work in a labeled stash.                                  |
-| `my-write`             | Write a document with isolated research, drafting, and review. |
+The toolkit is [pstack](https://github.com/cursor/plugins/tree/main/pstack),
+from the `vendor/cursor-plugins` submodule. The installer uses `pstack/`
+only. Other plugins in that repository stay on disk and are not installed.
 
-Use native invocation syntax: `/my-commit` in Claude, or ask the CLI to use
-the named skill. Syntax depends on the harness.
+`~/.agents/pstack` points at the pstack root. Each skill directory that
+contains `SKILL.md` is linked under `~/.agents/skills` and `~/.claude/skills`.
+Both agent files are linked unchanged. Copilot destinations end in
+`.agent.md`. Other harnesses use `<name>.md`. The installer does not
+generate roles.
 
-`my-ai-toolkit` stays at `.agents/skills/my-ai-toolkit` in this repo. The
-installer does not link it into `$HOME`. Use it from this checkout to edit
-the agent docs.
-
-The Claude, OpenCode, Copilot, Grok, and Pi adapters install
-`_my-implementer`, `_my-reviewer`, `_my-enforcer`,
-`_my-security-reviewer`, and `_my-explorer`. Reviewer and enforcer
-profiles omit native edit tools or restrict edit permissions. Claude,
-OpenCode, and Copilot reviewers and enforcers still have shell access, so
-they are read-only by instruction only. Those settings and prompts are
-not enforced filesystem isolation.
-OpenCode roles deny the `subagent` action, so
-they cannot spawn an editing subagent. OpenCode starts from an allow-all
-policy, so a role keeps web access unless its template denies it. The
-explorer template also allows `webfetch`.
-Claude and Copilot security reviewers get web tools for CVE checks.
-The Grok security reviewer lists `web_search` and `web_fetch`.
-Grok reviewer, enforcer, and security-reviewer profiles omit shell and
-edit tools and disable MCP access.
-The generated `~/.grok/AGENTS.md` tells the parent to supply the full diff,
-test results, task requirements, and task baseline to those three roles.
-They cannot run Git commands or tests. These tool restrictions are not a
-filesystem sandbox. Grok's implementer can read, edit, and run shell
-commands. It does not disable MCP.
-See [Grok subagents](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/16-subagents.md).
-
-Pi has no native subagents. The Pi adapter links `.pi/my-subagents.ts`
-into `~/.pi/agent/extensions` and generates the roles into
-`~/.pi/agent/agents`. The extension adds a `subagent` tool. Each call
-starts a fresh `pi -p` child with the role prompt, the parent's model,
-and the role's `--tools` allowlist. Pi has no web tools. The reviewer,
-enforcer, security reviewer, editor, and tightener get `read`, `grep`,
-`find`, and `ls` only. The drafter adds `edit` and `write`. The explorer
-and the checker add `bash`. The implementer adds `edit`, `write`, and
-`bash`. The Pi security reviewer has no web access. The explorer and the
-checker reach the web through shell only. A child starts with
-`--no-extensions`, `--no-skills`, `--no-prompt-templates`, and
-`--no-mcp`, and with `DOTFILES_PI_SUBAGENT` set. The extension registers
-no tool when that variable is set, so a child cannot start a subagent.
-The generated `~/.pi/agent/AGENTS.md` has the same review context as
-Grok. These limits are not a filesystem sandbox. See
+Pi has no native subagents. The adapter links `.pi/my-subagents.ts` into
+`~/.pi/agent/extensions`. The extension adds a `subagent` tool. Each call
+starts a fresh `pi -p` child with the agent prompt and the parent's model.
+When the agent file has a `tools` string, the child receives that allowlist
+as `--tools`. When it does not, `--tools` is omitted. A child starts with
+`--no-extensions`, `--no-skills`, `--no-prompt-templates`, and `--no-mcp`,
+and with `DOTFILES_PI_SUBAGENT` set. The extension registers no tool when
+that variable is set, so a child cannot start a subagent. See
 [Pi extensions](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/extensions.md).
 
 The Pi adapter also links the `my-gruvbox` theme into
@@ -395,49 +344,12 @@ through `bash` when their role allows it. Community packages such as
 `pi-lsp-extension` cover more languages. The installer does not use them,
 because they run unreviewed third-party code with full permissions.
 
-`my-plan` and `my-research` dispatch `_my-explorer` for read-only code and web
-research. Each harness that installs it gives it read, search, and shell
-tools, and web tools when the harness has them.
-Explorer profiles omit native edit tools or restrict edit permissions. It is
-read-only by instruction on Claude, OpenCode, Copilot, Grok, and Pi. The Grok
-explorer profile disables MCP access. Grok `web_fetch`, used by the explorer,
-the checker, and the security reviewer, works only when `features.web_fetch`
-is on.
-
-The same adapters install `_my-drafter`, `_my-editor`, `_my-checker`, and
-`_my-tightener`. The drafter can edit and has no shell. The editor and the
-tightener can read and search the supplied draft. They have no edit tool,
-no shell, and no web tools. OpenCode denies `edit`, `shell`, `webfetch`,
-`websearch`, and `subagent` for both. Claude and Grok checkers can open a
-cited URL and have no web search. Copilot's checker has `execute` and
-`web`, which covers search and fetch. OpenCode's checker allows
-`webfetch` and shell and does not deny web search, so search stays
-allowed. Grok disables MCP on all four. These limits are not a filesystem
-sandbox.
-
-`my-plan`, `my-research`, and `my-build` keep no state on disk. `my-plan` hands
-off a `## Plan` block in the conversation. `my-build` uses that block when it
-is for this task, or writes the same compact task list itself. It does not
-start `my-plan`. `my-research` hands off its answer block in the conversation.
-
-`my-plan`, `my-research`, `my-build`, `my-security`, `my-review`, and
-`my-write` check required capabilities before work.
-They stop as unsupported when their required subagents or roles are absent.
-They do not replace independent review with self-review or sequential execution.
-An approved `my-build` task list authorizes one commit per finished task.
-The coordinator follows `my-commit` as soon as that task's tests pass,
-the reviewer approves, and the enforcer approves. It does not wait for
-the other tasks, and it does not ask again. A later fix is a new task
-and gets its own commit. A push or a pull request still needs its own
-ask. The gate is
-[task-commit](.agents/references/orchestration.md#task-commit).
-
 ### Local overrides and migration
 
-Generated files are installed individually. Shared skills, references, rules,
-persona, and role sources are linked into `~/.agents`. Skill edits reach native
-discovery through live links. Rerun the installer after rule, persona, role,
-template, or tracked Grok default changes. The rerun regenerates native
+Generated files are installed individually. Rules, the persona, and the pstack
+skills and agents are linked into `~/.agents`. Skill edits in the submodule
+reach native discovery through live links. Rerun the installer after rule,
+persona, or tracked Grok default changes. The rerun regenerates native
 outputs and the manual export. It adds missing Grok keys. A Grok key that
 is already set stays, including an old default.
 
@@ -488,8 +400,8 @@ selects one to resume. None of these aliases disable a sandbox.
 
 ### Manual loading for other tools
 
-`~/.agents/exports/default.md` contains rules, the persona, and a skill index
-with capability requirements. Attach it using the tool's explicit read-file or
+`~/.agents/exports/default.md` contains rules, the persona, and a skill index.
+Attach it using the tool's explicit read-file or
 prompt-file option. For example, [Aider supports `--read`](https://aider.chat/docs/usage/conventions.html):
 
 ```bash
@@ -512,24 +424,22 @@ python3 -m unittest discover -s tests -v
 
 The suite covers clean installs, repeat runs, target selection, custom homes,
 dry runs, local overrides, migration, backups, invalid JSON, and untouched
-runtime files. It also checks generated profiles and skill metadata.
-`tests/test_docs.py` checks schemas and tokens under `.agents/` against
-`terms.md`. The same file checks anchors, links, and skill-agent
-duplication. When `grok` is on `PATH`, the suite checks native
-discovery in isolated homes outside this repository. The check sends no model requests. Script tests use an isolated
-PATH and send no network requests.
+runtime files. It also checks installed skill links and agent symlinks.
+`tests/test_docs.py` checks the personal defaults and the persona. It checks
+that the old local roster is gone, and that links in those files resolve.
+It does not walk `vendor/`. Script tests use an isolated PATH and send no
+network requests.
 
 Check native discovery after installation:
 
 - Claude: inspect `/memory`, `/context`, and available skills.
 - Copilot: inspect `/instructions`, `copilot skill list`, and custom agents.
 - Grok: run `grok inspect --json` to inspect instructions, skills, and agents.
-- Pi: inspect the startup diagnostics, then run `/skill:my-commit`. Ask Pi
-  which agents its `subagent` tool lists.
+- Pi: inspect the startup diagnostics. Ask Pi which agents its `subagent`
+  tool lists.
 
-The suite is 98 tests. When `grok` is on `PATH`, native discovery checks the
-nine specialist definitions and the fifteen installed skills in isolated
-homes. It sends no model requests. `my-ai-toolkit` stays undiscovered. Active
+When `grok` is on `PATH`, native discovery checks the installed pstack skills
+and agents in isolated homes. It sends no model requests. Active
 instructions contain one rules body and one persona when the Claude adapter
 is also installed. The check covers the default home and a custom
 `GROK_HOME`. The installed config sets `[compat.claude] agents = false`, and
@@ -537,7 +447,7 @@ the check repeats with `GROK_CLAUDE_AGENTS_ENABLED=false`. The installed
 sandbox profile is `off`. If Grok refuses startup
 because it cannot enforce a deny list, the test checks that error, then
 retries discovery with `--sandbox off`. The native check also discovers the
-secret-read rules. Actual sandbox enforcement and Grok specialist execution
+secret-read rules. Actual sandbox enforcement and Grok agent execution
 remain unverified. Interactive Claude discovery remains unverified. The
 suite does not launch OpenCode or Copilot.
 
@@ -565,12 +475,12 @@ dotfiles/
 ├── .gitignore          # Paths this checkout does not track
 ├── .zshrc              # ~/.zshrc.core; local ~/.zshrc loads it
 ├── .zsh_plugins.txt    # Antidote plugin list
-├── .agents/            # Canonical rules, skills, persona, references, and roles
-├── .claude/            # Native settings, statusline, and metadata templates
-├── .opencode/          # Native settings and metadata templates
-├── .copilot/agents/    # Native specialist metadata
-├── .grok/              # Native defaults, statusline, and templates
-├── .pi/                # Subagent and footer extensions, theme, and templates
+├── vendor/cursor-plugins/ # Submodule. Install uses pstack/ only.
+├── .agents/            # Personal defaults and persona
+├── .claude/            # Native settings, statusline, and persona template
+├── .opencode/          # Native settings
+├── .grok/              # Native defaults and statusline
+├── .pi/                # Subagent and footer extensions, and theme
 └── tests/              # Isolated installer checks and doc lint
 ```
 
