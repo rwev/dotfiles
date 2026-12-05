@@ -1,5 +1,5 @@
-// Run the installed _my-* roles as Pi subagents. Each call spawns a fresh
-// `pi -p` child with the role prompt and the role's tool allowlist.
+// Run installed agent files as Pi subagents. Each call spawns a fresh
+// `pi -p` child with the role prompt.
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -9,17 +9,19 @@ import { Type } from "typebox";
 // Set in every child. A child never registers this tool, so it cannot nest.
 const CHILD_ENV = "DOTFILES_PI_SUBAGENT";
 
-type Role = { description: string; tools: string; prompt: string };
+type Role = { description: string; tools?: string; prompt: string };
 
 function loadRoles(dir: string): Map<string, Role> {
 	const roles = new Map<string, Role>();
 	if (!existsSync(dir)) return roles;
 	for (const file of readdirSync(dir)) {
-		if (!file.startsWith("_my-") || !file.endsWith(".md")) continue;
+		if (!file.endsWith(".md")) continue;
 		const { frontmatter, body } = parseFrontmatter<Record<string, unknown>>(readFileSync(join(dir, file), "utf-8"));
 		const { name, description, tools } = frontmatter;
-		if (typeof name !== "string" || typeof description !== "string" || typeof tools !== "string") continue;
-		roles.set(name, { description, tools: tools.replace(/\s+/g, ""), prompt: body.trim() });
+		if (typeof name !== "string" || typeof description !== "string") continue;
+		const role: Role = { description, prompt: body.trim() };
+		if (typeof tools === "string") role.tools = tools.replace(/\s+/g, "");
+		roles.set(name, role);
 	}
 	return roles;
 }
@@ -35,7 +37,9 @@ function piCommand(): [string, string[]] {
 
 function childArgs(role: Role, task: string, model?: string, thinking?: string): string[] {
 	const args = ["--mode", "json", "-p", "--no-session", "--no-extensions", "--no-skills",
-		"--no-prompt-templates", "--no-mcp", "--tools", role.tools, "--append-system-prompt", role.prompt];
+		"--no-prompt-templates", "--no-mcp"];
+	if (typeof role.tools === "string") args.push("--tools", role.tools);
+	args.push("--append-system-prompt", role.prompt);
 	if (model) args.push("--model", model);
 	if (thinking) args.push("--thinking", thinking);
 	args.push(`Task: ${task}`);
@@ -69,7 +73,7 @@ export default function (pi: ExtensionAPI) {
 		description: "Run one task in a fresh specialist subagent. It sees only the task text, so put all context in it. " +
 			"Call this tool more than once in one message to run tasks in parallel. Agents:\n" + list,
 		parameters: Type.Object({
-			agent: Type.String({ description: "Agent name, such as _my-reviewer" }),
+			agent: Type.String({ description: "Agent name, such as poteto-agent" }),
 			task: Type.String({ description: "Full task with all context the agent needs" }),
 		}),
 		async execute(_id, params, signal, _onUpdate, ctx) {
