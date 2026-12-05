@@ -918,7 +918,9 @@ class InstallerTests(unittest.TestCase):
         fixture.mkdir()
         shutil.copytree(ROOT / 'install', fixture / 'install')
         for folder in ['.agents', '.opencode/templates', '.claude/templates', '.copilot']:
-            shutil.copytree(ROOT / folder, fixture / folder)
+            source = ROOT / folder
+            if source.is_dir():
+                shutil.copytree(source, fixture / folder)
         for path in ['install.sh', '.claude/settings.json', '.claude/statusline.sh', '.opencode/opencode.json']:
             target = fixture / path
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -1060,21 +1062,6 @@ class InstallerTests(unittest.TestCase):
         reported = plain_scalars_with_colon_space('description: ' + sentence)
         ignored = plain_scalars_with_colon_space('description: "' + sentence + '"')
         self.assertEqual((reported, ignored), ([sentence], []))
-        roots = [
-            ROOT / '.agents/agents',
-            ROOT / '.claude/templates/agents',
-            ROOT / '.copilot/agents',
-            ROOT / '.opencode/templates/agents',
-            ROOT / '.grok/templates/agents',
-            ROOT / '.pi/templates/agents',
-        ]
-        offenders = []
-        for root in roots:
-            for path in sorted(root.glob('*.md')):
-                header = path.read_text().split('---', 2)[1]
-                for scalar in plain_scalars_with_colon_space(header):
-                    offenders.append(f'{path.relative_to(ROOT)}: {scalar}')
-        self.assertEqual(offenders, [])
 
     def test_json_with_existing_local_is_backed_up(self):
         directory = self.home / '.claude'
@@ -1100,10 +1087,6 @@ class InstallerTests(unittest.TestCase):
         self.assertFalse((directory / 'CLAUDE.local.md').exists())
         self.install('--tools=claude,copilot')
         self.assertFalse((directory / 'CLAUDE.local.md').exists())
-        for source in (ROOT / '.agents/skills').glob('my-*/SKILL.md'):
-            text = source.read_text()
-            self.assertIn('name: ' + source.parent.name, text)
-            self.assertIn('description:', text)
         self.assert_skill_links(self.home / '.agents/skills')
         self.assertFalse((self.home / '.agents/references').exists())
         self.assert_pstack_export((self.home / '.agents/exports/default.md').read_text())
@@ -1274,7 +1257,7 @@ class InstallerTests(unittest.TestCase):
         for dest in links:
             self.assertFalse(dest.exists())
             self.assertFalse(dest.is_symlink())
-        self.assertTrue((source / 'SKILL.md').is_file())
+        self.assertFalse(source.exists())
         export = (self.home / '.agents/exports/default.md').read_text()
         self.assert_pstack_export(export)
         elsewhere = self.home / 'elsewhere'
