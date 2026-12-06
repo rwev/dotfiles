@@ -63,9 +63,7 @@ Edit one source for each fact. Point at it from other files.
 
 ## Checkout constraints
 
-- Ask before you install into `$HOME`, push, open a pull request, or
-  delete files.
-- Follow commit and push approval in `.agents/AGENTS.md`.
+- Ask before you install into `$HOME` or delete files.
 - Keep tests and checks as strong as you found them.
 - Match the surrounding style. Make the smallest change that solves the
   task.

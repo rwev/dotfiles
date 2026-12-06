@@ -28,7 +28,7 @@ MODULES=(
   "pretty:RUN_PRETTY:Install pretty-print tools"
   "zshrc:RUN_ZSHRC:Link zsh config files and add the ~/.zshrc loader"
   "git:RUN_GIT:Link the git config"
-  "agents:RUN_AGENTS:Install agent rules, skills, and roles for --tools harnesses"
+  "agents:RUN_AGENTS:Install agent rules, skills, and agents for --tools harnesses"
   "shell:RUN_SHELL:Set zsh as the default login shell"
   "antidote:RUN_ANTIDOTE:Clone the antidote zsh plugin manager"
 )
@@ -180,6 +180,9 @@ main() {
   $DRY_RUN && warn "Dry-run mode — no changes will be made"
   echo ""
 
+  if $RUN_AGENTS; then
+    ensure_pstack_submodule || return
+  fi
   if $RUN_PACKAGES || $RUN_PRETTY; then
     select_package_manager
   fi

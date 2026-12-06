@@ -7,7 +7,8 @@ override these defaults.
 ## Toolkit
 
 Read the toolkit from `~/.agents/pstack`. The installer links it there.
-Do not look for skills or agents in this checkout.
+Do not look for skills or agents in this checkout. pstack autonomy rules
+apply.
 
 ## Working style
 
@@ -43,9 +44,7 @@ Do not look for skills or agents in this checkout.
 ## Safety
 
 - Ask before destructive or hard-to-undo actions (deleting files, dropping data, force-push, `rm -rf`).
-- Ask before outward-facing actions (pushing, opening/commenting on PRs, deploying, sending anything external).
-- Never commit or push unless explicitly asked. Never commit secrets, tokens, or credentials.
-- A task list you already approved is the ask for the commits that list names. A push still needs its own ask.
+- Never commit secrets, tokens, or credentials.
 - Don't disable, skip, or weaken tests/checks to make something pass.
 
 ## Verifying

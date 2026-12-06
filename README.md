@@ -293,6 +293,25 @@ The toolkit is [pstack](https://github.com/cursor/plugins/tree/main/pstack),
 from the `vendor/cursor-plugins` submodule. The installer uses `pstack/`
 only. Other plugins in that repository stay on disk and are not installed.
 
+Clone with `--recurse-submodules`. The installer runs
+`git submodule update --init vendor/cursor-plugins` when the submodule is
+missing. A dry run prints that command. To update pstack, run
+`git -C vendor/cursor-plugins fetch && git -C vendor/cursor-plugins checkout <commit>`,
+then `git add vendor/cursor-plugins` and commit. Rerun the installer.
+
+pstack targets Cursor. Outside Cursor:
+
+- The core skills (principles, `tdd`, `unslop`, `technical-writing`,
+  `no-comments`, and similar) are portable.
+- Tool names are mapped only for Claude Code, in
+  `vendor/cursor-plugins/pstack/docs/harness/claude-code.md`. Grok and Pi
+  agents must infer Task, AskQuestion, readonly, and cloud fields.
+- `poteto-agent` pins a Cursor model slug.
+- `poteto-agent` looks in `~/.cursor/plugins` for `poteto-mode` unless
+  its prompt gives a path.
+- The benny automations, `automate-me`, and `setup-pstack` work only in
+  Cursor.
+
 `~/.agents/pstack` points at the pstack root. Each skill directory that
 contains `SKILL.md` is linked under `~/.agents/skills` and `~/.claude/skills`.
 Both agent files are linked unchanged. Copilot destinations end in

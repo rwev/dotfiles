@@ -47,10 +47,6 @@ ensure_directory() {
       [[ -e "$entry" || -L "$entry" ]] || continue
       name="$(basename "$entry")"
       case "$legacy" in
-        "$DOTFILES_DIR/.claude/skills")
-          [[ -d "$DOTFILES_DIR/.agents/skills/$name" ]] && continue ;;
-        "$DOTFILES_DIR/.claude/agents"|"$DOTFILES_DIR/.opencode/agents")
-          [[ -f "$DOTFILES_DIR/.agents/agents/$name" ]] && continue ;;
         "$DOTFILES_DIR/.claude/output-styles")
           [[ "$name" == my-humble-servant.md ]] && continue ;;
       esac

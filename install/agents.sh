@@ -1,5 +1,12 @@
 PSTACK_ROOT="$DOTFILES_DIR/vendor/cursor-plugins/pstack"
 
+ensure_pstack_submodule() {
+  [[ -d "$PSTACK_ROOT/skills" ]] && return
+  info "Initializing submodule vendor/cursor-plugins"
+  run git -C "$DOTFILES_DIR" submodule update --init vendor/cursor-plugins ||
+    { error "git submodule update --init failed. Run it by hand in $DOTFILES_DIR."; return 1; }
+}
+
 require_pstack_tree() {
   [[ -d "$PSTACK_ROOT/skills" ]] || { error "Missing pstack skills: $PSTACK_ROOT/skills"; return 1; }
   [[ -d "$PSTACK_ROOT/agents" ]] || { error "Missing pstack agents: $PSTACK_ROOT/agents"; return 1; }
@@ -151,6 +158,11 @@ link_skills() {
 
 remove_old_dotfiles_agent_links() {
   local dir entry target
+  entry="$HOME/.agents/references"
+  if [[ -L "$entry" && "$(readlink "$entry")" == "$DOTFILES_DIR/.agents/references"* ]]; then
+    info "Removing $entry"
+    run rm -- "$entry"
+  fi
   for dir in "$HOME/.agents/skills" "$CLAUDE_DIR/skills" "$HOME/.agents/agents"; do
     [[ -d "$dir" && ! -L "$dir" ]] || continue
     for entry in "$dir"/*; do
@@ -288,6 +300,10 @@ summarize_harnesses() {
 install_agents() {
   local tool
   command -v jq &>/dev/null || { error "jq is required for agent installation"; return 1; }
+  if $DRY_RUN && [[ ! -d "$PSTACK_ROOT/skills" ]]; then
+    warn "Dry run: pstack links are not previewed until the submodule exists."
+    return 0
+  fi
   require_pstack_tree || return
   install_shared_agents
   for tool in "${SELECTED_TOOLS[@]}"; do

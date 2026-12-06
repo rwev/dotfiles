@@ -51,6 +51,8 @@ class DocTests(unittest.TestCase):
         self.assertIn('~/.agents/pstack', text)
         self.assertNotIn('_my-', text)
         self.assertNotIn('my-build', text)
+        self.assertNotIn('outward-facing', text)
+        self.assertNotIn('unless explicitly asked', text)
 
     def test_links_resolve(self):
         for path in owned_markdown():
