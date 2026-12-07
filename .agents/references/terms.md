@@ -16,8 +16,7 @@ against the others.
 | `_my-checker`           | Judges one claim against its cited passage.                |
 | `_my-tightener`         | Read-only wording pass on an approved draft.               |
 | `_my-implementer`       | Writes one task, test first.                               |
-| `_my-reviewer`          | Read-only review of logic, regressions, and coverage.      |
-| `_my-enforcer`          | Read-only clean-code review that shrinks the diff.         |
+| `_my-reviewer`          | Read-only review of correctness, coverage, and clean code. |
 | `_my-security-reviewer` | Read-only security audit.                                  |
 
 ## Statuses
@@ -35,7 +34,6 @@ strict. `Needs context` is off the scale: missing input blocks the work.
 | ----------------------- | ---------------------------------------------- |
 | `_my-reviewer`          | `Approved`, `Needs fixes`                      |
 | `_my-editor`            | `Approved`, `Needs substance`                  |
-| `_my-enforcer`          | `Approved`, `Needs shrinks`                    |
 | `_my-tightener`         | `Approved`, `Needs cuts`                       |
 | `_my-checker`           | `Grounded`, `Ungrounded`                       |
 | `_my-security-reviewer` | `Ship as-is`, `Ship with fixes`, `Do not ship` |
@@ -46,11 +44,24 @@ strict. `Needs context` is off the scale: missing input blocks the work.
 `Critical`, `Important`, `Minor`, most severe first. Each role file defines
 them for its job. A finding starts with `file:line`.
 
+## Labels
+
+| Token          | Meaning                                                         |
+| -------------- | --------------------------------------------------------------- |
+| `correctness`  | A `_my-reviewer` finding about logic, coverage, or secrets.     |
+| `clean code`   | A `_my-reviewer` finding that shrinks the diff.                 |
+
+## Checks
+
+| Token             | Meaning                                                              |
+| ----------------- | -------------------------------------------------------------------- |
+| `targeted tests`  | Tests at the plan's test seams plus tests covering the task's owned paths. |
+| `completed`       | A task whose review pass and fix pass are done and whose `targeted tests` pass. See [completed](~/.agents/references/orchestration.md#completed). |
+
 ## Caps
 
 | Cap          | Value | Rule                                                                 |
 | ------------ | ----- | -------------------------------------------------------------------- |
-| fan-out      | 5     | [fanout-cap](~/.agents/references/orchestration.md#fanout-cap)       |
 | fix attempts | 2     | [fix-cap](~/.agents/references/orchestration.md#fix-cap)             |
 
 ## Schemas

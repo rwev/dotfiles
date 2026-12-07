@@ -322,10 +322,10 @@ installer does not link it into `$HOME`. Use it from this checkout to edit
 the agent docs.
 
 The Claude, OpenCode, Copilot, Grok, and Pi adapters install
-`_my-implementer`, `_my-reviewer`, `_my-enforcer`,
-`_my-security-reviewer`, and `_my-explorer`. Reviewer and enforcer
+`_my-implementer`, `_my-reviewer`,
+`_my-security-reviewer`, and `_my-explorer`. Reviewer
 profiles omit native edit tools or restrict edit permissions. Claude,
-OpenCode, and Copilot reviewers and enforcers still have shell access, so
+OpenCode, and Copilot reviewers still have shell access, so
 they are read-only by instruction only. Those settings and prompts are
 not enforced filesystem isolation.
 OpenCode roles deny the `subagent` action, so
@@ -334,10 +334,10 @@ policy, so a role keeps web access unless its template denies it. The
 explorer template also allows `webfetch`.
 Claude and Copilot security reviewers get web tools for CVE checks.
 The Grok security reviewer lists `web_search` and `web_fetch`.
-Grok reviewer, enforcer, and security-reviewer profiles omit shell and
+Grok reviewer and security-reviewer profiles omit shell and
 edit tools and disable MCP access.
-The generated `~/.grok/AGENTS.md` tells the parent to supply the full diff,
-test results, task requirements, and task baseline to those three roles.
+The generated `~/.grok/AGENTS.md` tells the parent to supply a diff file path,
+test results, task requirements, and task baseline to those two roles.
 They cannot run Git commands or tests. These tool restrictions are not a
 filesystem sandbox. Grok's implementer can read, edit, and run shell
 commands. It does not disable MCP.
@@ -348,7 +348,7 @@ into `~/.pi/agent/extensions` and generates the roles into
 `~/.pi/agent/agents`. The extension adds a `subagent` tool. Each call
 starts a fresh `pi -p` child with the role prompt, the parent's model,
 and the role's `--tools` allowlist. Pi has no web tools. The reviewer,
-enforcer, security reviewer, editor, and tightener get `read`, `grep`,
+security reviewer, editor, and tightener get `read`, `grep`,
 `find`, and `ls` only. The drafter adds `edit` and `write`. The explorer
 and the checker add `bash`. The implementer adds `edit`, `write`, and
 `bash`. The Pi security reviewer has no web access. The explorer and the
@@ -424,9 +424,9 @@ start `my-plan`. `my-research` hands off its answer block in the conversation.
 `my-write` check required capabilities before work.
 They stop as unsupported when their required subagents or roles are absent.
 They do not replace independent review with self-review or sequential execution.
-An approved `my-build` task list authorizes one commit per finished task.
-The coordinator follows `my-commit` as soon as that task's tests pass,
-the reviewer approves, and the enforcer approves. It does not wait for
+An approved `my-build` task list authorizes one commit per `completed` task.
+The coordinator follows `my-commit` as soon as that task is `completed`.
+It does not wait for
 the other tasks, and it does not ask again. A later fix is a new task
 and gets its own commit. A push or a pull request still needs its own
 ask. The gate is

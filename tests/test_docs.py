@@ -424,8 +424,8 @@ class GlossaryTests(DocTest):
     def test_verdict_must_match_role_scale(self):
         docs = self.copy_docs()
         path = docs / 'agents/_my-reviewer.md'
-        path.write_text(path.read_text() + '\n`Verdict: Needs shrinks`\n')
-        self.assert_one_line(status_errors(docs), '_my-reviewer.md:', '`Verdict: Needs shrinks`')
+        path.write_text(path.read_text() + '\n`Verdict: Needs cuts`\n')
+        self.assert_one_line(status_errors(docs), '_my-reviewer.md:', '`Verdict: Needs cuts`')
 
     def test_verdict_role_name_is_not_a_value(self):
         docs = self.copy_docs()
@@ -496,14 +496,44 @@ class BuildGateTests(DocTest):
     def test_build_process_names_every_required_role(self):
         self.report(build_gate_errors())
 
-    def test_dropped_enforce_step_fails(self):
+    def test_dropped_review_step_fails(self):
         docs = self.copy_docs()
         path = docs / 'skills/my-build/SKILL.md'
         text = path.read_text()
-        step = re.compile(r'^\d+\. \*\*Enforce\*\*.*?(?=^\d+\. )', re.M | re.S)
+        step = re.compile(r'^\d+\. \*\*Review\*\*.*?(?=^\d+\. )', re.M | re.S)
         self.assertRegex(text, step)
         path.write_text(step.sub('', text, count=1))
-        self.assert_one_line(build_gate_errors(docs), 'my-build/SKILL.md:', '_my-enforcer')
+        self.assert_one_line(build_gate_errors(docs), 'my-build/SKILL.md:', '_my-reviewer')
+
+    def test_build_has_one_review_pass_and_no_baseline(self):
+        build = (DOCS / 'skills/my-build/SKILL.md').read_text()
+        rules = (DOCS / 'references/orchestration.md').read_text()
+        self.assertIn('orchestration.md#review-pass', build)
+        self.assertIn('<a id="review-pass"></a>', rules)
+        self.assertIn('<a id="tests-pass"></a>', rules)
+        self.assertIn('orchestration.md#tests-pass', build)
+        self.assertNotIn('Assume tests pass at', build)
+        self.assertNotIn('enforcer', ''.join(path.read_text() for path in all_docs()))
+
+    def test_build_streams_targeted_tests_and_skips_one_task_final_review(self):
+        build = (DOCS / 'skills/my-build/SKILL.md').read_text()
+        rules = (DOCS / 'references/orchestration.md').read_text()
+        implementer = (DOCS / 'agents/_my-implementer.md').read_text()
+        self.assertIn('Skip this step when the build has one task', build)
+        self.assertIn('orchestration.md#full-suite', build)
+        self.assertIn('<a id="full-suite"></a>', rules)
+        self.assertIn('Do not start another fix', rules)
+        self.assertIn('run the full suite', implementer)
+        self.assertIn('Start a review when its task\'s writer stops', rules)
+        self.assertIn('Do not paste the diff', rules)
+        self.assertNotIn('<a id="fix-cap"></a>', rules.split('## Document loop')[0])
+        self.assertIn('orchestration.md#fix-cap', (DOCS / 'skills/my-write/SKILL.md').read_text())
+
+    def test_no_fanout_cap(self):
+        text = ''.join(path.read_text() for path in all_docs())
+        self.assertNotIn('fanout-cap', text)
+        self.assertNotIn('Cap parallel agents', text)
+        self.assertIn('Do not limit the number of agents', text)
 
 
 class LinkTests(DocTest):
