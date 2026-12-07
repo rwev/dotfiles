@@ -79,28 +79,31 @@ linked files for the rules.
    `my-plan` only when asked. The rule is in
    `.agents/skills/my-build/SKILL.md`.
 2. **Approve.** Show the task list and wait. That go-ahead authorizes
-   one commit per finished task. The rule is in
+   one commit per `completed` task. The rule is in
    `.agents/skills/my-build/SKILL.md`.
 3. **Check.** Confirm the branch and repo state. Note pre-existing
-   changes. Assume tests pass at the start. Do not run a baseline.
-4. **Implement.** Dispatch `_my-implementer` for each ready task. It
-   writes one task and reports changed paths. It writes a failing test
-   first when the task has testable behavior. Docs, config, and
-   scaffolding are implemented directly. It does not commit. See
-   `.agents/agents/_my-implementer.md`.
-5. **Freeze.** When a task's writer stops, freeze its diff and run its
-   targeted tests.
+   changes. Follow
+   [tests-pass](.agents/references/orchestration.md#tests-pass).
+4. **Implement.** Dispatch `_my-implementer` for each task whose
+   dependencies are `completed`. It writes one task and reports changed
+   paths. It writes a failing test first when the task has testable
+   behavior. Docs, config, and scaffolding are implemented directly. It
+   does not commit. See `.agents/agents/_my-implementer.md`.
+5. **Freeze.** When a task's writer stops, freeze its diff to a diff
+   file and run its `targeted tests`.
 6. **Review.** As soon as a task is frozen, dispatch a fresh
    `_my-reviewer` once on its diff. Then follow
    [review-pass](.agents/references/orchestration.md#review-pass).
-7. **Commit.** As soon as the task is completed, follow
+7. **Commit.** As soon as the task is `completed`, follow
    `.agents/skills/my-commit/SKILL.md`. Do not wait for the other tasks,
    and do not ask again. The gate is
    [task-commit](.agents/references/orchestration.md#task-commit).
-8. **Full tests.** After every task is committed, run the full suite
-   once. A failure is a new task. Run steps 4 to 8 for it.
+8. **Full tests.** After all tasks are `completed`, follow
+   [full-suite](.agents/references/orchestration.md#full-suite).
 9. **Final review.** Skip it for a one-task build. Otherwise review the
-   full range. A fix from that pass is a new task. Run steps 4 to 8 for it.
+   full range (base is the commit before the first task). A fix from
+   that pass is a new task. Run steps 4 to 7 for it, then follow
+   [full-suite](.agents/references/orchestration.md#full-suite).
 10. **Hand off.** Point at `my-pr`. Do not push. Leave the pull request
    unopened.
 

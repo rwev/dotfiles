@@ -31,9 +31,9 @@ messages are extra.
    other means. If the task is behavioral but the project has no test
    framework, verify by running the code and note the missing test infra
    in your report.
-3. Run only the tests that cover the code you touched, within supplied
-   resource limits. Do not run the full suite; the coordinator runs it once
-   after all tasks join. If no targeted test can be identified, run none and
+3. Run only the `targeted tests`, within supplied resource limits. Do not
+   run the full suite; the coordinator runs it once after all tasks are
+   `completed`. If no `targeted tests` can be identified, run none and
    say so. Report deferred checks; do not treat them as passed or leave
    failures hidden.
 4. Never stage, commit, checkout, branch, reset, or stash. Leave changes

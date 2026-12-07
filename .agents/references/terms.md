@@ -44,6 +44,20 @@ strict. `Needs context` is off the scale: missing input blocks the work.
 `Critical`, `Important`, `Minor`, most severe first. Each role file defines
 them for its job. A finding starts with `file:line`.
 
+## Labels
+
+| Token          | Meaning                                                         |
+| -------------- | --------------------------------------------------------------- |
+| `correctness`  | A `_my-reviewer` finding about logic, coverage, or secrets.     |
+| `clean code`   | A `_my-reviewer` finding that shrinks the diff.                 |
+
+## Checks
+
+| Token             | Meaning                                                              |
+| ----------------- | -------------------------------------------------------------------- |
+| `targeted tests`  | Tests at the plan's test seams plus tests covering the task's owned paths. |
+| `completed`       | A task whose review pass and fix pass are done and whose `targeted tests` pass. See [completed](~/.agents/references/orchestration.md#completed). |
+
 ## Caps
 
 | Cap          | Value | Rule                                                                 |

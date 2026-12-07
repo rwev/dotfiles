@@ -42,12 +42,14 @@ for `NEEDS_CONTEXT`, `BLOCKED`, `DONE_WITH_CONCERNS`, and
    [task-commit](~/.agents/references/orchestration.md#task-commit).
    Do not ask again. A push or a pull request still needs its own ask.
 3. **Check** — Confirm the branch and repo state. Note pre-existing
-   changes. Assume tests pass at the start. Do not run a baseline.
-4. **Implement** — Dispatch `_my-implementer` for dependency-ready
-   tasks in dependency order under
+   changes. Follow
+   [tests-pass](~/.agents/references/orchestration.md#tests-pass).
+4. **Implement** — Dispatch `_my-implementer` for tasks whose
+   dependencies are `completed`, in dependency order under
    [Scheduling](~/.agents/references/orchestration.md#scheduling).
-5. **Freeze** — When a task's writer stops, freeze its diff. Run its
-   targeted tests.
+5. **Freeze** — When a task's writer stops, freeze its diff to a
+   [diff file](~/.agents/references/orchestration.md#review-brief).
+   Run its `targeted tests`. Those results go in the review brief.
 6. **Review** — As soon as a task is frozen, dispatch a fresh
    `_my-reviewer` once for its diff. Do not wait for other tasks. Always
    review, even small tasks. Then follow
@@ -55,13 +57,15 @@ for `NEEDS_CONTEXT`, `BLOCKED`, `DONE_WITH_CONCERNS`, and
 7. **Commit** — Follow
    [task-commit](~/.agents/references/orchestration.md#task-commit)
    as soon as the task is completed. Do not wait for the other tasks.
-8. **Full tests** — Once all tasks finish, run the full suite once. A
-   failure is a new task. Run steps 4 to 8 for it.
+8. **Full tests** — Once all tasks are `completed`, follow
+   [full-suite](~/.agents/references/orchestration.md#full-suite).
 9. **Final review** — Skip this step when the build has one task. Otherwise
-   review the full range over the union of task-owned paths (split via
+   review the full range over the union of task-owned paths (base is the
+   commit before the first task; split via
    [Parallel fan-out](~/.agents/references/orchestration.md#parallel-fan-out)
-   when broad). A fix from this pass is a new task. Run steps 4 to 8
-   for it.
+   when broad). A fix from this pass is a new task. Run steps 4 to 7
+   for it, then follow
+   [full-suite](~/.agents/references/orchestration.md#full-suite).
 10. **Hand off** — Point me at `my-pr`. Do not push. Do not open the PR
     yourself.
 
@@ -78,4 +82,4 @@ for `NEEDS_CONTEXT`, `BLOCKED`, `DONE_WITH_CONCERNS`, and
 ## Rules
 
 - Right-size tasks; one small deliverable may stay one task.
-- Keep going between tasks until all finish or one blocks.
+- Keep going between tasks until all are `completed` or one blocks.

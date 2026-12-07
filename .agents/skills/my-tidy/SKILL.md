@@ -15,12 +15,13 @@ alter logic.
 ## Process
 
 1. Inspect the working-tree diff. Run the project's formatter/linter to
-   establish a clean baseline. Assume tests pass at the start.
+   establish a clean formatter state. Follow
+   [tests-pass](~/.agents/references/orchestration.md#tests-pass).
 2. When `_my-reviewer` is available, dispatch fresh `_my-reviewer` lane(s)
    per [Parallel fan-out](~/.agents/references/orchestration.md#parallel-fan-out)
    (split by disjoint file clusters when broad). Pass the
    [review brief](~/.agents/references/orchestration.md#review-brief),
-   including the diff file and test results. Limit the pass to the
+   including the diff file. Limit the pass to the
    `clean code` list.
 3. Apply Important and Minor `clean code` findings yourself, without changing
    logic or public APIs. For each Critical finding, repeat the finding and

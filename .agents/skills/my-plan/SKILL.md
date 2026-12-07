@@ -77,5 +77,4 @@ Write this block in the conversation:
 | T1 | <goal> | <IDs or "none"> | <paths> | <seams> |
 ```
 
-Right-size tasks.
 Stop after the plan; start `my-build` only if asked.

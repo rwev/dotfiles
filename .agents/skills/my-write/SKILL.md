@@ -80,8 +80,7 @@ and the attempt limit in
 - Two failed repairs of one finding end in a question to the user. That
   count is the
   [fix-cap](~/.agents/references/orchestration.md#fix-cap). This loop
-  resumes `_my-drafter`. It does not send the retry to the code reviewer
-  or implementer.
+  resumes `_my-drafter`.
 - Omit this chat, search logs, a writer diary, the writer's reasoning,
   a preferred ending, and a hoped-for verdict from every lane.
 - Do not send the draft back to its writer for a verdict. Do not

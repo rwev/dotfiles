@@ -510,7 +510,9 @@ class BuildGateTests(DocTest):
         rules = (DOCS / 'references/orchestration.md').read_text()
         self.assertIn('orchestration.md#review-pass', build)
         self.assertIn('<a id="review-pass"></a>', rules)
-        self.assertIn('Assume tests pass at', build)
+        self.assertIn('<a id="tests-pass"></a>', rules)
+        self.assertIn('orchestration.md#tests-pass', build)
+        self.assertNotIn('Assume tests pass at', build)
         self.assertNotIn('enforcer', ''.join(path.read_text() for path in all_docs()))
 
     def test_build_streams_targeted_tests_and_skips_one_task_final_review(self):
@@ -518,10 +520,14 @@ class BuildGateTests(DocTest):
         rules = (DOCS / 'references/orchestration.md').read_text()
         implementer = (DOCS / 'agents/_my-implementer.md').read_text()
         self.assertIn('Skip this step when the build has one task', build)
-        self.assertIn('run the full suite once', build)
-        self.assertIn('Do not run the full suite', implementer)
+        self.assertIn('orchestration.md#full-suite', build)
+        self.assertIn('<a id="full-suite"></a>', rules)
+        self.assertIn('Do not start another fix', rules)
+        self.assertIn('run the full suite', implementer)
         self.assertIn('Start a review when its task\'s writer stops', rules)
         self.assertIn('Do not paste the diff', rules)
+        self.assertNotIn('<a id="fix-cap"></a>', rules.split('## Document loop')[0])
+        self.assertIn('orchestration.md#fix-cap', (DOCS / 'skills/my-write/SKILL.md').read_text())
 
     def test_no_fanout_cap(self):
         text = ''.join(path.read_text() for path in all_docs())

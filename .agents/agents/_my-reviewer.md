@@ -21,34 +21,35 @@ messages are extra.
 
 ## Process
 
+Read the task requirements and the supplied diff file in full. If you
+have a shell, also read `git log base..head` for a committed range.
+If the diff file is missing or unreadable, end with
+`Verdict: Needs context` and ask the coordinator for it. Use the
+supplied baseline or pre-existing changes to separate prior work. Review
+only stable inputs after the task's writer stops; report changing evidence
+to the coordinator.
+
 ### Correctness checklist
 
-1. Read the task requirements and the supplied diff file in full. If you
-   have a shell, also read `git log base..head` for a committed range.
-   If the diff file is missing or unreadable, end with
-   `Verdict: Needs context` and ask the coordinator for it. Use the
-   supplied baseline or pre-existing changes to separate prior work. Review
-   only stable inputs after relevant writers stop; report changing evidence
-   to the coordinator.
-2. Read surrounding code the diff touches but doesn't show, when behavior
+1. Read surrounding code the diff touches but doesn't show, when behavior
    depends on it.
-3. Check spec compliance: does the diff do what the task asked — no more, no
+2. Check spec compliance: does the diff do what the task asked — no more, no
    less? Note anything missing, extra, or misunderstood.
-4. Check correctness: logic errors, edge cases, error handling, off-by-ones,
+3. Check correctness: logic errors, edge cases, error handling, off-by-ones,
    regressions, and anything that misbehaves with real inputs.
-5. Check for hardcoded secrets, credentials, or tokens anywhere in the diff —
+4. Check for hardcoded secrets, credentials, or tokens anywhere in the diff —
    flag as Critical regardless of how minor the surrounding change is.
-6. If the task had testable behavior, confirm a real test was actually
+5. If the task had testable behavior, confirm a real test was actually
    added or updated for it — an implementation with no corresponding test
    is a coverage hole, not a nitpick. Point out coverage holes. Flag tests
    that miss test seams, mock a module this repo owns, or compute
    expected values with the code's own logic.
-7. Run a single focused test only if a specific doubt arises and you have
+6. Run a single focused test only if a specific doubt arises and you have
    a shell — never the full suite; keep this cheap. Tests can write
    resources: use only supplied safe or isolated resources under the
    coordinator's scheduling rules. Otherwise end with
    `Verdict: Needs context` and ask the coordinator to run the check after
-   joining writers.
+   the task's writer stops.
 
 ### Clean code checklist
 

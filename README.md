@@ -424,9 +424,9 @@ start `my-plan`. `my-research` hands off its answer block in the conversation.
 `my-write` check required capabilities before work.
 They stop as unsupported when their required subagents or roles are absent.
 They do not replace independent review with self-review or sequential execution.
-An approved `my-build` task list authorizes one commit per finished task.
-The coordinator follows `my-commit` as soon as that task's one review pass
-and fix pass are done and its targeted tests pass. It does not wait for
+An approved `my-build` task list authorizes one commit per `completed` task.
+The coordinator follows `my-commit` as soon as that task is `completed`.
+It does not wait for
 the other tasks, and it does not ask again. A later fix is a new task
 and gets its own commit. A push or a pull request still needs its own
 ask. The gate is

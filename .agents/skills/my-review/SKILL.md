@@ -1,11 +1,11 @@
 ---
 name: my-review
 description: >-
-  Review a diff for logic, regressions, and test coverage.
+  Review a diff for correctness, regressions, test coverage, and clean code.
   TRIGGER — invoke whenever the user wants a review of the
   current diff or a named range (e.g. "review this", "code review",
   "check this for bugs"). SKIP for security-only audits — use
-  my-security; this is logic and coverage, not a security audit.
+  my-security; this is not a security audit.
 compatibility: Requires native subagents and the _my-reviewer role.
 ---
 
