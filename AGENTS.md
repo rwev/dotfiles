@@ -82,7 +82,7 @@ linked files for the rules.
    one commit per finished task. The rule is in
    `.agents/skills/my-build/SKILL.md`.
 3. **Check.** Confirm the branch and repo state. Note pre-existing
-   changes and whether tests already pass.
+   changes. Assume tests pass at the start. Do not run a baseline.
 4. **Implement.** Dispatch `_my-implementer` for each ready task. It
    writes one task and reports changed paths. It writes a failing test
    first when the task has testable behavior. Docs, config, and
@@ -90,27 +90,25 @@ linked files for the rules.
    `.agents/agents/_my-implementer.md`.
 5. **Join.** Join the writers, freeze the task diff, and run the tests
    and shared checks.
-6. **Review.** Dispatch a fresh `_my-reviewer` on each new or changed
-   diff. Then follow
-   [fix-cap](.agents/references/orchestration.md#fix-cap).
-7. **Enforce.** After that reviewer approves, dispatch a fresh
-   `_my-enforcer` on the task's frozen diff. Then follow fix-cap.
-8. **Commit.** As soon as the task is completed, follow
+6. **Review.** Dispatch a fresh `_my-reviewer` once on each task's
+   frozen diff. Then follow
+   [review-pass](.agents/references/orchestration.md#review-pass).
+7. **Commit.** As soon as the task is completed, follow
    `.agents/skills/my-commit/SKILL.md`. Do not wait for the other tasks,
    and do not ask again. The gate is
    [task-commit](.agents/references/orchestration.md#task-commit).
-9. **Final review.** After every task is committed, review the full
-   range. A fix from that pass is a new task. Run steps 4 to 8 for it.
-10. **Hand off.** Point at `my-pr`. Do not push. Leave the pull request
+8. **Final review.** After every task is committed, review the full
+   range. A fix from that pass is a new task. Run steps 4 to 7 for it.
+9. **Hand off.** Point at `my-pr`. Do not push. Leave the pull request
    unopened.
 
-`my-build` requires `_my-explorer`, `_my-implementer`, `_my-reviewer`,
-and `_my-enforcer`. Stop when one is missing. Do not replace that review
+`my-build` requires `_my-explorer`, `_my-implementer`, and
+`_my-reviewer`. Stop when one is missing. Do not replace that review
 with your own.
 
 `my-security` audits with `_my-security-reviewer`. It sits outside the
 `my-build` required set. `my-tidy` may clean a diff inline when
-`_my-enforcer` is missing. `my-build` stops instead.
+`_my-reviewer` is missing. `my-build` stops instead.
 
 Caps, status tokens, and verdict tokens are in
 `.agents/references/terms.md`. Scheduling, fan-out, recovery, and the

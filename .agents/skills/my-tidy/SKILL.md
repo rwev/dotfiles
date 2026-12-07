@@ -5,7 +5,7 @@ description: >-
   TRIGGER — invoke whenever the user wants the current diff cleaned up or
   polished before committing (e.g. "clean this up", "tidy the diff", "polish
   this before I commit"). SKIP for a logic or coverage review — use
-  my-review. my-build already runs the enforcer for clean-code checks.
+  my-review. my-build already runs the reviewer's clean-code checks.
 ---
 
 Clean up only the working-tree diff (`git diff` plus staged) without
@@ -14,18 +14,18 @@ alter logic.
 
 ## Process
 
-1. Inspect the working-tree diff. Run the project's formatter/linter and
-   tests (via `my-test`) to establish a clean baseline.
-2. When `_my-enforcer` is available, dispatch fresh `_my-enforcer` lane(s)
+1. Inspect the working-tree diff. Run the project's formatter/linter to
+   establish a clean baseline. Assume tests pass at the start.
+2. When `_my-reviewer` is available, dispatch fresh `_my-reviewer` lane(s)
    per [Parallel fan-out](~/.agents/references/orchestration.md#parallel-fan-out)
    (split by disjoint file clusters when broad). Pass the
    [review brief](~/.agents/references/orchestration.md#review-brief),
-   including the full frozen diff and test results. Note that there are no
-   prior reviewer findings.
-3. Apply Important and Minor shrink findings yourself, without changing
+   including the full frozen diff and test results. Limit the pass to the
+   `clean code` list.
+3. Apply Important and Minor `clean code` findings yourself, without changing
    logic or public APIs. For each Critical finding, repeat the finding and
    its smaller version, and wait before applying that hunk.
-4. If subagents or `_my-enforcer` are unavailable, apply
+4. If subagents or `_my-reviewer` are unavailable, apply
    [Writing code](~/.agents/AGENTS.md#writing-code) and
    [Writing prose](~/.agents/AGENTS.md#writing-prose) to the diff directly.
 5. Re-run the formatter/linter and tests to confirm behavior is unchanged,

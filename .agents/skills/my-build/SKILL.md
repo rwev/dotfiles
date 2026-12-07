@@ -6,15 +6,15 @@ description: >-
   implemented end-to-end, not just planned (e.g. "build X", "implement X",
   "add feature X", "let's get this done"). SKIP for read-only planning — use
   my-plan instead.
-compatibility: Requires native subagents and _my-explorer, _my-implementer, _my-reviewer, and _my-enforcer roles.
+compatibility: Requires native subagents and _my-explorer, _my-implementer, and _my-reviewer roles.
 ---
 
 Task: the thing the user just asked to have built.
 
 Before building, check native subagents and `_my-explorer`,
-`_my-implementer`, `_my-reviewer`, and `_my-enforcer`. If any are missing,
+`_my-implementer`, and `_my-reviewer`. If any are missing,
 report `Unsupported: my-build requires native subagents and its explorer,
-implementer, reviewer, and enforcer roles` and stop. Do not replace
+implementer, and reviewer roles` and stop. Do not replace
 delegation with sequential inline work or self-review.
 
 Read [orchestration](~/.agents/references/orchestration.md) first. Follow
@@ -42,27 +42,24 @@ for `NEEDS_CONTEXT`, `BLOCKED`, `DONE_WITH_CONCERNS`, and
    [task-commit](~/.agents/references/orchestration.md#task-commit).
    Do not ask again. A push or a pull request still needs its own ask.
 3. **Check** — Confirm the branch and repo state. Note pre-existing
-   changes and whether tests already pass.
+   changes. Assume tests pass at the start. Do not run a baseline.
 4. **Implement** — Dispatch `_my-implementer` for dependency-ready
    tasks in dependency order under
    [Scheduling](~/.agents/references/orchestration.md#scheduling).
 5. **Join** — Join the writers and freeze the task diff. Run the tests and
    shared checks.
-6. **Review** — Dispatch a fresh `_my-reviewer` for each new or changed
-   diff. Always review, even small tasks. Then follow
-   [fix-cap](~/.agents/references/orchestration.md#fix-cap).
-7. **Enforce** — After the reviewer approves, dispatch a fresh
-   `_my-enforcer` on the task's frozen diff. Then follow
-   [fix-cap](~/.agents/references/orchestration.md#fix-cap).
-8. **Commit** — Follow
+6. **Review** — Dispatch a fresh `_my-reviewer` once for each task's
+   frozen diff. Always review, even small tasks. Then follow
+   [review-pass](~/.agents/references/orchestration.md#review-pass).
+7. **Commit** — Follow
    [task-commit](~/.agents/references/orchestration.md#task-commit)
    as soon as the task is completed. Do not wait for the other tasks.
-9. **Final review** — Once all tasks finish, review the full range over the
+8. **Final review** — Once all tasks finish, review the full range over the
    union of task-owned paths (split via
    [Parallel fan-out](~/.agents/references/orchestration.md#parallel-fan-out)
-   when broad). A fix from this pass is a new task. Run steps 4 to 8
+   when broad). A fix from this pass is a new task. Run steps 4 to 7
    for it.
-10. **Hand off** — Point me at `my-pr`. Do not push. Do not open the PR
+9. **Hand off** — Point me at `my-pr`. Do not push. Do not open the PR
     yourself.
 
 ## Dispatch
@@ -72,7 +69,7 @@ for `NEEDS_CONTEXT`, `BLOCKED`, `DONE_WITH_CONCERNS`, and
 - `_my-implementer`: task requirements (goal and decisions), test seams,
   global constraints, approval status, relevant findings, owned paths,
   resource limits, and notice that peers exist.
-- `_my-reviewer` and `_my-enforcer`: pass the
+- `_my-reviewer`: pass the
   [review brief](~/.agents/references/orchestration.md#review-brief).
 
 ## Rules
