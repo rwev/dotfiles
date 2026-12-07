@@ -336,7 +336,7 @@ Claude and Copilot security reviewers get web tools for CVE checks.
 The Grok security reviewer lists `web_search` and `web_fetch`.
 Grok reviewer and security-reviewer profiles omit shell and
 edit tools and disable MCP access.
-The generated `~/.grok/AGENTS.md` tells the parent to supply the full diff,
+The generated `~/.grok/AGENTS.md` tells the parent to supply a diff file path,
 test results, task requirements, and task baseline to those two roles.
 They cannot run Git commands or tests. These tool restrictions are not a
 filesystem sandbox. Grok's implementer can read, edit, and run shell
@@ -426,7 +426,7 @@ They stop as unsupported when their required subagents or roles are absent.
 They do not replace independent review with self-review or sequential execution.
 An approved `my-build` task list authorizes one commit per finished task.
 The coordinator follows `my-commit` as soon as that task's one review pass
-and fix pass are done and its tests pass. It does not wait for
+and fix pass are done and its targeted tests pass. It does not wait for
 the other tasks, and it does not ask again. A later fix is a new task
 and gets its own commit. A push or a pull request still needs its own
 ask. The gate is

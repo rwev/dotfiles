@@ -13,16 +13,16 @@ Use these rules from `my-plan`, `my-build`, and related skills.
   review as findings.
 - On reviewer `Verdict: Needs context`: supply the missing context, then
   resume the same agent.
-- Join writers and freeze review inputs before review or shared checks.
+- Freeze a task's diff when its writer stops. Review only that frozen diff.
 - <a id="review-pass"></a>Run one reviewer pass per task. On `Needs fixes`,
   send the Critical/Important findings to the same implementer once. Run
-  the tests again after that fix pass. Do not re-review. If the tests
+  the task's targeted tests again after that fix pass. Do not re-review. If the tests
   fail, stop and report. When no Critical or Important finding exists,
   skip the fix pass.
 - <a id="fix-cap"></a>After two failed fix attempts on the same finding,
   ask. Do not retry silently.
 - Mark a task completed only after the review pass and its fix pass are
-  done and the tests pass.
+  done and its targeted tests pass.
 - <a id="task-commit"></a>Only the `coordinator` commits, and only when
   the skill that owns the loop authorizes commits. When a task is
   completed, follow
@@ -47,20 +47,22 @@ Use these rules from `my-plan`, `my-build`, and related skills.
   settings automatically. Subagents must not stage, commit, checkout, branch,
   reset, or stash.
 - Scope task diffs to owned product paths and supplied context, not peer work.
-- Tests can write resources. Parallel focused tests need safe inputs and
-  resources, or isolation. The coordinator runs broad or shared checks
-  serially after joining. Run required verification once per stable batch.
-  Do not skip checks.
-- Approve tests and review before you unlock dependents. Apply the same claims
-  and test run to the fix pass. Never overlap a review with writers on its evidence.
+- Tests can write resources. Parallel targeted tests need safe inputs and
+  resources, or isolation. A targeted test covers the code a task touched.
+  When none can be identified, the task runs none and relies on the full
+  run. The coordinator runs the full suite once, serially, after all tasks
+  join. Do not skip checks.
+- Start a review when its task's writer stops. Do not wait for other tasks.
+  Unlock a dependent only after its dependencies' review pass and fix pass
+  are done and their targeted tests pass. Apply the same claims and test
+  run to the fix pass. Never overlap a review with writers on its evidence.
 
 ## Parallel fan-out
 
 - Only the coordinator spawns subagents. Subagents never invoke `my-*` skills
   or spawn nested agents.
-- <a id="fanout-cap"></a>Cap parallel agents at 5 across all skills. Merge
-  related lanes to fit. Spawn fewer when scope or assessed effort is small.
-  Use one lane when a split adds no value. Stay inline only when that skill
+- Parallelize all independent work. Do not limit the number of agents. Use
+  one lane when no independent work exists. Stay inline only when that skill
   says the role is optional. A skill that stops as unsupported still stops.
 - Split into non-overlapping lanes: distinct questions, hypotheses, file
   clusters (pair source with its tests), or audit categories. Start lanes
@@ -69,12 +71,13 @@ Use these rules from `my-plan`, `my-build`, and related skills.
   the global constraints. The brief is the whole context. Do not pass the
   parent chat.
 - <a id="review-brief"></a>For `_my-reviewer` and `_my-security-reviewer`, include
-  task requirements, global constraints, the task baseline, and test results.
-  The full scoped diff includes untracked product files. For the reviewer,
+  task requirements, global constraints, the task baseline, test results, and
+  the path to a diff file. Write the full scoped diff, with untracked product
+  files, to a temp file such as `/tmp/<task>.patch`. Do not paste the diff
+  into the brief. Delete the file when the pass ends. For the reviewer,
   also include test seams, pre-existing changes to ignore, owned paths, and
-  `Files:`. A
-  commit range may label the diff. It does not replace the diff or the test
-  output. A standalone `my-review` or `my-security` run sends test results
+  `Files:`. A commit range may label the diff. It does not replace the diff
+  file or the test output. A standalone `my-review` or `my-security` run sends test results
   only when available.
 - On `NEEDS_CONTEXT` or `Verdict: Needs context`, supply the missing context,
   then resume that same lane under [Recovery](#recovery). After an

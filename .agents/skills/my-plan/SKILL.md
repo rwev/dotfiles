@@ -77,6 +77,5 @@ Write this block in the conversation:
 | T1 | <goal> | <IDs or "none"> | <paths> | <seams> |
 ```
 
-Right-size tasks so independent work fits the
-[fan-out cap](~/.agents/references/orchestration.md#fanout-cap).
+Right-size tasks.
 Stop after the plan; start `my-build` only if asked.

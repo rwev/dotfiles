@@ -203,7 +203,7 @@ class InstallerTests(unittest.TestCase):
         instructions = (grok / 'AGENTS.md').read_text()
         self.assertIn('Global rules', instructions)
         self.assertEqual(instructions.count('## Tone'), 1)
-        self.assertIn('Supply the full diff and test results', instructions)
+        self.assertIn('Supply the path to a written diff file and test results', instructions)
         self.assertIn('cannot run git or tests', instructions)
         self.assertEqual(tomllib.loads((grok / 'config.toml').read_text()),
                          GROK_DEFAULTS)

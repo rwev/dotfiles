@@ -46,20 +46,23 @@ for `NEEDS_CONTEXT`, `BLOCKED`, `DONE_WITH_CONCERNS`, and
 4. **Implement** — Dispatch `_my-implementer` for dependency-ready
    tasks in dependency order under
    [Scheduling](~/.agents/references/orchestration.md#scheduling).
-5. **Join** — Join the writers and freeze the task diff. Run the tests and
-   shared checks.
-6. **Review** — Dispatch a fresh `_my-reviewer` once for each task's
-   frozen diff. Always review, even small tasks. Then follow
+5. **Freeze** — When a task's writer stops, freeze its diff. Run its
+   targeted tests.
+6. **Review** — As soon as a task is frozen, dispatch a fresh
+   `_my-reviewer` once for its diff. Do not wait for other tasks. Always
+   review, even small tasks. Then follow
    [review-pass](~/.agents/references/orchestration.md#review-pass).
 7. **Commit** — Follow
    [task-commit](~/.agents/references/orchestration.md#task-commit)
    as soon as the task is completed. Do not wait for the other tasks.
-8. **Final review** — Once all tasks finish, review the full range over the
-   union of task-owned paths (split via
+8. **Full tests** — Once all tasks finish, run the full suite once. A
+   failure is a new task. Run steps 4 to 8 for it.
+9. **Final review** — Skip this step when the build has one task. Otherwise
+   review the full range over the union of task-owned paths (split via
    [Parallel fan-out](~/.agents/references/orchestration.md#parallel-fan-out)
-   when broad). A fix from this pass is a new task. Run steps 4 to 7
+   when broad). A fix from this pass is a new task. Run steps 4 to 8
    for it.
-9. **Hand off** — Point me at `my-pr`. Do not push. Do not open the PR
+10. **Hand off** — Point me at `my-pr`. Do not push. Do not open the PR
     yourself.
 
 ## Dispatch

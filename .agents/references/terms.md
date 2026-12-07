@@ -48,7 +48,6 @@ them for its job. A finding starts with `file:line`.
 
 | Cap          | Value | Rule                                                                 |
 | ------------ | ----- | -------------------------------------------------------------------- |
-| fan-out      | 5     | [fanout-cap](~/.agents/references/orchestration.md#fanout-cap)       |
 | fix attempts | 2     | [fix-cap](~/.agents/references/orchestration.md#fix-cap)             |
 
 ## Schemas

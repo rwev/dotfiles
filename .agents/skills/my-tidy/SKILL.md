@@ -20,7 +20,7 @@ alter logic.
    per [Parallel fan-out](~/.agents/references/orchestration.md#parallel-fan-out)
    (split by disjoint file clusters when broad). Pass the
    [review brief](~/.agents/references/orchestration.md#review-brief),
-   including the full frozen diff and test results. Limit the pass to the
+   including the diff file and test results. Limit the pass to the
    `clean code` list.
 3. Apply Important and Minor `clean code` findings yourself, without changing
    logic or public APIs. For each Critical finding, repeat the finding and

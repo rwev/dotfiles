@@ -41,7 +41,7 @@ render_instructions() {
 
 ## Subagent review context
 
-Supply the full diff and test results to `_my-reviewer`
+Supply the path to a written diff file and test results to `_my-reviewer`
 and `_my-security-reviewer`. Include task requirements
 and the task baseline.
 These agents cannot run git or tests. A commit range alone is not enough.

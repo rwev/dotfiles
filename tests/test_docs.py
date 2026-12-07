@@ -513,6 +513,22 @@ class BuildGateTests(DocTest):
         self.assertIn('Assume tests pass at', build)
         self.assertNotIn('enforcer', ''.join(path.read_text() for path in all_docs()))
 
+    def test_build_streams_targeted_tests_and_skips_one_task_final_review(self):
+        build = (DOCS / 'skills/my-build/SKILL.md').read_text()
+        rules = (DOCS / 'references/orchestration.md').read_text()
+        implementer = (DOCS / 'agents/_my-implementer.md').read_text()
+        self.assertIn('Skip this step when the build has one task', build)
+        self.assertIn('run the full suite once', build)
+        self.assertIn('Do not run the full suite', implementer)
+        self.assertIn('Start a review when its task\'s writer stops', rules)
+        self.assertIn('Do not paste the diff', rules)
+
+    def test_no_fanout_cap(self):
+        text = ''.join(path.read_text() for path in all_docs())
+        self.assertNotIn('fanout-cap', text)
+        self.assertNotIn('Cap parallel agents', text)
+        self.assertIn('Do not limit the number of agents', text)
+
 
 class LinkTests(DocTest):
     def test_anchors_unique_and_used(self):

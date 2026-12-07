@@ -88,18 +88,20 @@ linked files for the rules.
    first when the task has testable behavior. Docs, config, and
    scaffolding are implemented directly. It does not commit. See
    `.agents/agents/_my-implementer.md`.
-5. **Join.** Join the writers, freeze the task diff, and run the tests
-   and shared checks.
-6. **Review.** Dispatch a fresh `_my-reviewer` once on each task's
-   frozen diff. Then follow
+5. **Freeze.** When a task's writer stops, freeze its diff and run its
+   targeted tests.
+6. **Review.** As soon as a task is frozen, dispatch a fresh
+   `_my-reviewer` once on its diff. Then follow
    [review-pass](.agents/references/orchestration.md#review-pass).
 7. **Commit.** As soon as the task is completed, follow
    `.agents/skills/my-commit/SKILL.md`. Do not wait for the other tasks,
    and do not ask again. The gate is
    [task-commit](.agents/references/orchestration.md#task-commit).
-8. **Final review.** After every task is committed, review the full
-   range. A fix from that pass is a new task. Run steps 4 to 7 for it.
-9. **Hand off.** Point at `my-pr`. Do not push. Leave the pull request
+8. **Full tests.** After every task is committed, run the full suite
+   once. A failure is a new task. Run steps 4 to 8 for it.
+9. **Final review.** Skip it for a one-task build. Otherwise review the
+   full range. A fix from that pass is a new task. Run steps 4 to 8 for it.
+10. **Hand off.** Point at `my-pr`. Do not push. Leave the pull request
    unopened.
 
 `my-build` requires `_my-explorer`, `_my-implementer`, and
