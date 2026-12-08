@@ -13,11 +13,6 @@ ANCHOR = re.compile(r'<a id="([^"]+)"></a>')
 LINK = re.compile(r'\]\(([^)\s]+)\)')
 LABEL = re.compile(r'\b([A-Z][A-Za-z]+)(?=\s*[=(])')
 SHINGLE = 8
-CARDINALS = (
-    'zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine',
-    'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen',
-    'seventeen', 'eighteen', 'nineteen',
-)
 
 
 def rel(path, docs=DOCS):
@@ -243,25 +238,6 @@ def severity_errors(docs=DOCS):
     return errors
 
 
-def cap_errors(docs=DOCS):
-    terms = terms_path(docs)
-    rows = re.findall(r'^\| ([\w -]+?) +\| (\d+) +\| \[[^]]*\]\(([^)]+)\)', section(terms, 'Caps'), re.M)
-    errors = []
-    if not rows:
-        return [f'{rel(terms, docs)}: no rows under ## Caps']
-    for name, value, link in rows:
-        target, _, anchor = link.partition('#')
-        match = re.search(
-            rf'<a id="{re.escape(anchor)}"></a>(.*?)(?=\n- |\n\n|\Z)',
-            resolve(terms, target, docs).read_text(), re.S)
-        rule = match.group(1) if match else ''
-        number = int(value)
-        word = CARDINALS[number] if 0 <= number < len(CARDINALS) else value
-        if not re.search(rf'\b(?:{re.escape(value)}|{re.escape(word)})\b', rule, re.I):
-            errors.append(f'{rel(terms, docs)}: cap "{name}" = {value}, but rule #{anchor} does not say {value}')
-    return errors
-
-
 def schema_for(glob, docs=DOCS):
     for row in section(terms_path(docs), 'Schemas').splitlines():
         cells = [cell.strip() for cell in row.strip('|').split('|')]
@@ -380,9 +356,6 @@ class GlossaryTests(DocTest):
     def test_tokens_in_glossary(self):
         self.report(token_errors() + severity_errors())
 
-    def test_caps_match_rules(self):
-        self.report(cap_errors())
-
     def test_fenced_status_must_be_glossary_token(self):
         docs = self.copy_docs()
         path = docs / 'agents/_my-explorer.md'
@@ -432,30 +405,6 @@ class GlossaryTests(DocTest):
         path = docs / 'agents/_my-reviewer.md'
         path.write_text(path.read_text() + '\n`Verdict: _my-reviewer`\n')
         self.assert_one_line(status_errors(docs), '_my-reviewer.md:', '`Verdict: _my-reviewer`')
-
-    def test_cap_value_missing_from_rule(self):
-        docs = self.copy_docs()
-        terms = docs / 'references/terms.md'
-        line = '| fix attempts | 2     | [fix-cap](~/.agents/references/orchestration.md#fix-cap)             |\n'
-        row = '| sample | 3 | [fix-cap](~/.agents/references/orchestration.md#fix-cap) |\n'
-        text = terms.read_text()
-        self.assertIn(line, text)
-        terms.write_text(text.replace(line, line + row, 1))
-        self.assert_one_line(cap_errors(docs), 'terms.md:', 'sample', '3')
-
-    def test_cap_accepts_cardinal(self):
-        docs = self.copy_docs()
-        terms = docs / 'references/terms.md'
-        line = '| fix attempts | 2     | [fix-cap](~/.agents/references/orchestration.md#fix-cap)             |\n'
-        row = '| sample | 3 | [fix-cap](~/.agents/references/orchestration.md#fix-cap) |\n'
-        text = terms.read_text()
-        self.assertIn(line, text)
-        terms.write_text(text.replace(line, line + row, 1))
-        rule = docs / 'references/orchestration.md'
-        old = 'Do not retry silently.'
-        self.assertIn(old, rule.read_text())
-        rule.write_text(rule.read_text().replace(old, 'Do not retry silently. three', 1))
-        self.assertEqual(cap_errors(docs), [])
 
 
 class SchemaTests(DocTest):
@@ -526,8 +475,25 @@ class BuildGateTests(DocTest):
         self.assertIn('run the full suite', implementer)
         self.assertIn('Start a review when its task\'s writer stops', rules)
         self.assertIn('Do not paste the diff', rules)
-        self.assertNotIn('<a id="fix-cap"></a>', rules.split('## Document loop')[0])
-        self.assertIn('orchestration.md#fix-cap', (DOCS / 'skills/my-write/SKILL.md').read_text())
+
+    def test_write_runs_each_pass_once_per_chunk(self):
+        write = ' '.join((DOCS / 'skills/my-write/SKILL.md').read_text().split())
+        rules = (DOCS / 'references/orchestration.md').read_text()
+        terms = (DOCS / 'references/terms.md').read_text()
+        self.assertIn('orchestration.md#edit-pass', write)
+        self.assertIn('<a id="edit-pass"></a>', rules)
+        self.assertIn('Do not re-run a pass', ' '.join(rules.split()))
+        self.assertIn('start one drafter per section together', write)
+        self.assertIn('one `_my-checker` lane per source', write)
+        for token in ['short piece', 'long piece', 'factual claim']:
+            self.assertEqual(terms.count(f'| `{token}`'), 1)
+        self.assertIn('skip this step for a `short piece`', write.lower())
+        self.assertIn('only for a `long piece` with more than one chunk', write)
+        self.assertIn('skip this step when the chunk has no `factual claim`', write)
+        self.assertFalse(list((ROOT / '.agents/agents').glob('_my-tightener*')))
+        text = ''.join(path.read_text() for path in all_docs())
+        for stale in ['fix-cap', 'tightener', 'Needs substance', 'Needs cuts', 'fresh editor again']:
+            self.assertNotIn(stale, text)
 
     def test_no_fanout_cap(self):
         text = ''.join(path.read_text() for path in all_docs())

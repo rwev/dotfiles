@@ -10,11 +10,11 @@ against the others.
 | ----------------------- | ---------------------------------------------------------- |
 | `coordinator`           | The main agent. It spawns lanes, merges reports, commits.  |
 | `lane`                  | One subagent with one narrow scope in a fan-out.           |
+| `chunk`                 | One drafted span of a document: the whole piece, or one section. |
 | `_my-explorer`          | Read-only research for one scoped question.                |
-| `_my-drafter`           | Writes one document from a brief, outline, and sources.    |
-| `_my-editor`            | Read-only structural review of one draft.                  |
-| `_my-checker`           | Judges one claim against its cited passage.                |
-| `_my-tightener`         | Read-only wording pass on an approved draft.               |
+| `_my-drafter`           | Writes one document from a brief, sources, and an outline. |
+| `_my-editor`            | Read-only review of one draft: structure, then wording.    |
+| `_my-checker`           | Judges one source's claims against their cited passages.   |
 | `_my-implementer`       | Writes one task, test first.                               |
 | `_my-reviewer`          | Read-only review of correctness, coverage, and clean code. |
 | `_my-security-reviewer` | Read-only security audit.                                  |
@@ -27,14 +27,13 @@ explorer uses only `DONE` and `NEEDS_CONTEXT`.
 
 ## Verdicts
 
-Read-only roles end with `Verdict:`. Each scale goes from least to most
+Read-only roles end with `Verdict:`. The checker gives one per claim. Each scale goes from least to most
 strict. `Needs context` is off the scale: missing input blocks the work.
 
 | Role                    | Scale                                          |
 | ----------------------- | ---------------------------------------------- |
 | `_my-reviewer`          | `Approved`, `Needs fixes`                      |
-| `_my-editor`            | `Approved`, `Needs substance`                  |
-| `_my-tightener`         | `Approved`, `Needs cuts`                       |
+| `_my-editor`            | `Approved`, `Needs edits`                      |
 | `_my-checker`           | `Grounded`, `Ungrounded`                       |
 | `_my-security-reviewer` | `Ship as-is`, `Ship with fixes`, `Do not ship` |
 | every verdict role      | `Needs context`                                |
@@ -58,11 +57,13 @@ them for its job. A finding starts with `file:line`.
 | `targeted tests`  | Tests at the plan's test seams plus tests covering the task's owned paths. |
 | `completed`       | A task whose review pass and fix pass are done and whose `targeted tests` pass. See [completed](~/.agents/references/orchestration.md#completed). |
 
-## Caps
+## Document terms
 
-| Cap          | Value | Rule                                                                 |
-| ------------ | ----- | -------------------------------------------------------------------- |
-| fix attempts | 2     | [fix-cap](~/.agents/references/orchestration.md#fix-cap)             |
+| Token           | Meaning                                                                 |
+| --------------- | ----------------------------------------------------------------------- |
+| `short piece`   | A piece whose brief sets a length of 1,000 words or less. It skips the outline. |
+| `long piece`    | A piece whose assembled draft is over 3,000 words. Only it gets a whole-document edit. |
+| `factual claim` | A sentence that states a number, date, name, quote, or event, or how an outside system behaves. Definitions, steps, and opinions in the brief are not claims. |
 
 ## Schemas
 
