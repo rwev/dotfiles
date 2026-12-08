@@ -104,8 +104,8 @@ linked files for the rules.
    full range (base is the commit before the first task). A fix from
    that pass is a new task. Run steps 4 to 7 for it, then follow
    [full-suite](.agents/references/orchestration.md#full-suite).
-10. **Hand off.** Point at `my-pr`. Do not push. Leave the pull request
-   unopened.
+10. **Pull request.** Run `my-pr`. It pushes the branch and opens or
+   updates the pull request. Do not ask.
 
 `my-build` requires `_my-explorer`, `_my-implementer`, and
 `_my-reviewer`. Stop when one is missing. Do not replace that review
@@ -130,9 +130,7 @@ not commit. The steps are in `.agents/skills/my-write/SKILL.md`.
 
 ## Checkout constraints
 
-- Ask before you install into `$HOME`, push, open a pull request, or
-  delete files.
-- Follow commit and push approval in `.agents/AGENTS.md`.
+- Ask before you install into `$HOME` or delete files.
 - Keep tests and checks as strong as you found them.
 - Match the surrounding style. Make the smallest change that solves the
   task.
