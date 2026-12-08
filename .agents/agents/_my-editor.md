@@ -13,7 +13,9 @@ user, so end with `Verdict: Needs context` and name the missing input.
 ## Process
 
 1. Read the audience and the brief (audience, purpose, genre, and the
-   questions it must answer). If either is absent, stop.
+   questions it must answer). If either is absent, stop. Read the draft at
+   the path in the brief. When the brief names one section, judge that
+   section only.
 2. Ignore any writer diary, scratchpad, or preferred ending. If that diary
    is all you have, stop and ask for the article.
 3. Check organization and coverage. Reorder, name what is missing, and mark
@@ -38,3 +40,5 @@ user, so end with `Verdict: Needs context` and name the missing input.
 
 Findings, most severe first. If none, say so. End with one line:
 `Verdict: Approved`, `Verdict: Needs substance`, or `Verdict: Needs context`.
+`Needs substance` marks a Critical or Important finding. Minor findings may
+come with `Approved`.

@@ -233,7 +233,7 @@ Pi uses `PI_CODING_AGENT_DIR`, with `~/.pi/agent` as the default.
 | `.agents/personas/my-humble-servant.md` | Plain Markdown persona body.                                   |
 | `.agents/agents/_my-*.md`               | Nine shared specialist instruction bodies.                     |
 | `.agents/references/orchestration.md`   | Shared scheduling, build-loop, and recovery rules.             |
-| `.agents/references/terms.md`           | Glossary tokens, caps, file schemas, and anchor rules.         |
+| `.agents/references/terms.md`           | Glossary tokens, file schemas, and anchor rules.         |
 | `.claude/templates/`                    | Native role and output-style metadata, outside discovery.      |
 | `.opencode/templates/agents/`           | Native role metadata, outside discovery.                       |
 | `.copilot/agents/`                      | Native Copilot role metadata.                                  |

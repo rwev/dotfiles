@@ -22,8 +22,7 @@ missing, stop as unsupported and name that role. Do not research in this
 chat.
 
 Follow [Parallel fan-out](~/.agents/references/orchestration.md#parallel-fan-out)
-and the attempt limit in
-[fix-cap](~/.agents/references/orchestration.md#fix-cap).
+and [edit-pass](~/.agents/references/orchestration.md#edit-pass).
 
 ## Process
 
@@ -44,17 +43,21 @@ and the attempt limit in
 4. Ask a fresh `_my-drafter` to compose at the brief's path. Use one
    drafter for the whole piece, except when the genre is reference and
    the approved outline says sections do not refer to each other. Then
-   use one drafter per section, under
+   start one drafter per section together, under
    [shared-resources](~/.agents/references/orchestration.md#shared-resources).
-5. Ask a fresh `_my-editor` to read the full text. Resume `_my-drafter`
-   for substance findings, then ask a fresh editor again.
-6. Break the accepted text into one-sentence claims with pronouns filled
-   in. Dispatch `_my-checker` lanes. Resume `_my-drafter` for an
-   `Ungrounded` claim, limited to evidence already returned, then check
-   just those claims.
-7. Ask a fresh `_my-tightener` only after the editor ended `Approved`.
-   Resume `_my-drafter` to apply the shorter replacements. Leave the pull
-   request unopened. Do not commit.
+   Each drafted span is a `chunk`. Start steps 5 to 7 for a chunk when its
+   drafter stops. Do not wait for other chunks.
+5. Edit: ask a fresh `_my-editor` to read the chunk. Resume that chunk's
+   `_my-drafter` once for Critical and Important findings.
+6. Check: break the chunk's text into one-sentence claims with pronouns
+   filled in. Dispatch one `_my-checker` lane per claim, all together.
+   Resume `_my-drafter` once for the `Ungrounded` claims, limited to
+   evidence already returned.
+7. Tighten: ask a fresh `_my-tightener` after step 6. Resume
+   `_my-drafter` once to apply the shorter replacements.
+8. Whole-document edit: skip this step when the piece is one chunk.
+   Otherwise ask a fresh `_my-editor` to read the assembled text. A fix
+   from this pass is a new chunk. Run steps 5 to 7 for it.
 
 ## Dispatch
 
@@ -66,30 +69,30 @@ and the attempt limit in
 - Composition writer: the accepted brief, the style sheet, the approved
   outline, and the source list. Pass: draft.
   Each section brief includes the line `Independent reference sections`.
-- `_my-editor`: the brief, the outline, the full text, and the source
-  list. See [`_my-editor`](~/.agents/agents/_my-editor.md).
+- `_my-editor`: the brief, the outline, the path to the draft, and the
+  source list. For a section chunk, name the section. See
+  [`_my-editor`](~/.agents/agents/_my-editor.md).
 - `_my-checker`: one sentence and the passage it cites. Omit the piece.
   See [`_my-checker`](~/.agents/agents/_my-checker.md).
-- `_my-tightener`: the accepted text, the style sheet, the terms, the
-  genre, and the editor `Approved` line. See
+- `_my-tightener`: the path to the draft, the style sheet, the terms,
+  the genre, and the editor verdict. See
   [`_my-tightener`](~/.agents/agents/_my-tightener.md).
 
 ## Rules
 
 - Keep `_my-reviewer` and `_my-implementer` off this loop.
-- Two failed repairs of one finding end in a question to the user. That
-  count is the
-  [fix-cap](~/.agents/references/orchestration.md#fix-cap). This loop
-  resumes `_my-drafter`.
+- Resume `_my-drafter` for each fix pass.
+- Leave the pull request unopened. Do not commit.
 - Omit this chat, search logs, a writer diary, the writer's reasoning,
   a preferred ending, and a hoped-for verdict from every lane.
 - Do not send the draft back to its writer for a verdict. Do not
   convene writers until they agree.
-- Do not attach the article, even though fan-out gives other lanes a
-  target list.
+- Do not attach the article to a checker lane, even though fan-out
+  gives other lanes a target list.
 - Checkers do not extract those sentences.
 
 ## Report back
 
-Give the path, the editor verdict, any claim still `Ungrounded`, and the
-tightener verdict.
+Give the path, each editor verdict, each claim that was `Ungrounded` and
+how the fix pass changed it, the tightener verdict, and any drafter
+`Concerns:`.

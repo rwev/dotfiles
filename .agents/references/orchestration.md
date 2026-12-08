@@ -106,7 +106,7 @@ Use these rules from `my-plan`, `my-build`, and related skills.
 
 - After an interruption or a context gap, resume the same native agent
   (explorer, implementer, or reviewer). Do this also when no state is on disk.
-- Resume the same implementer for the fix pass.
+- Resume the same implementer or drafter for the fix pass.
 - Resume a reviewer only for an interrupted pass of the same
   diff. Use a fresh independent agent for a changed diff.
 - Replace an agent only when native resume is not available and the prior
@@ -119,5 +119,13 @@ Use these rules from `my-plan`, `my-build`, and related skills.
 
 ## Document loop
 
-- <a id="fix-cap"></a>In `my-write`, after two failed fix attempts on the
-  same finding, ask. Do not retry silently.
+- <a id="edit-pass"></a>Run each pass once per chunk, in this order:
+  `_my-editor`, `_my-checker`, `_my-tightener`. After a pass, resume the
+  chunk's `_my-drafter` once with its findings: the editor's Critical and
+  Important findings, each `Ungrounded` claim, or the tightener's
+  replacements. Skip the fix pass when the pass has none. Do not re-run a
+  pass.
+- Start a chunk's passes when its drafter stops. Do not wait for other
+  chunks.
+- Run the whole-document `_my-editor` pass only when the document has more
+  than one chunk. A fix from that pass is a new chunk. Run its passes once.

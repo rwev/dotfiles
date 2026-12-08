@@ -10,11 +10,12 @@ against the others.
 | ----------------------- | ---------------------------------------------------------- |
 | `coordinator`           | The main agent. It spawns lanes, merges reports, commits.  |
 | `lane`                  | One subagent with one narrow scope in a fan-out.           |
+| `chunk`                 | One drafted span of a document: the whole piece, or one section. |
 | `_my-explorer`          | Read-only research for one scoped question.                |
 | `_my-drafter`           | Writes one document from a brief, outline, and sources.    |
 | `_my-editor`            | Read-only structural review of one draft.                  |
 | `_my-checker`           | Judges one claim against its cited passage.                |
-| `_my-tightener`         | Read-only wording pass on an approved draft.               |
+| `_my-tightener`         | Read-only wording pass on an edited draft.                 |
 | `_my-implementer`       | Writes one task, test first.                               |
 | `_my-reviewer`          | Read-only review of correctness, coverage, and clean code. |
 | `_my-security-reviewer` | Read-only security audit.                                  |
@@ -57,12 +58,6 @@ them for its job. A finding starts with `file:line`.
 | ----------------- | -------------------------------------------------------------------- |
 | `targeted tests`  | Tests at the plan's test seams plus tests covering the task's owned paths. |
 | `completed`       | A task whose review pass and fix pass are done and whose `targeted tests` pass. See [completed](~/.agents/references/orchestration.md#completed). |
-
-## Caps
-
-| Cap          | Value | Rule                                                                 |
-| ------------ | ----- | -------------------------------------------------------------------- |
-| fix attempts | 2     | [fix-cap](~/.agents/references/orchestration.md#fix-cap)             |
 
 ## Schemas
 
