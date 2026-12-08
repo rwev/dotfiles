@@ -305,7 +305,7 @@ and makes no network requests. See
 | `my-deps`              | Explain a dependency and its uses.                             |
 | `my-explain`           | Explain code or a concept.                                     |
 | `my-plan`              | Explore and scope work before coding.                          |
-| `my-pr`                | Prepare and open a pull request with approval.                 |
+| `my-pr`                | Push the branch and open or update a pull request.             |
 | `my-research`          | Research a question and map the possibilities.                 |
 | `my-review`            | Review a diff with an independent reviewer.                    |
 | `my-security`          | Audit code with an independent reviewer.                       |
@@ -428,8 +428,8 @@ An approved `my-build` task list authorizes one commit per `completed` task.
 The coordinator follows `my-commit` as soon as that task is `completed`.
 It does not wait for
 the other tasks, and it does not ask again. A later fix is a new task
-and gets its own commit. A push or a pull request still needs its own
-ask. The gate is
+and gets its own commit. At the end, `my-build` runs `my-pr`, which pushes
+and opens or updates the pull request. The gate is
 [task-commit](.agents/references/orchestration.md#task-commit).
 
 ### Local overrides and migration

@@ -30,7 +30,8 @@ Review the current working-tree changes and create a git commit.
 
 ## Rules
 
-Push only when the user asked to push. Then push. Do not ask again. If the
+Push when the user asked to push, or when `my-pr` runs. Then push. Do not
+ask again. If the
 changes span multiple unrelated concerns, make a separate commit for each.
 If a pre-commit hook fails, fix the underlying issue and commit again — don't
 bypass it with `--no-verify` and don't amend a prior commit to paper over it,

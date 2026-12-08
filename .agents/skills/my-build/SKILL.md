@@ -40,7 +40,7 @@ for `NEEDS_CONTEXT`, `BLOCKED`, `DONE_WITH_CONCERNS`, and
    That go-ahead authorizes one commit for each completed task. Follow
    [my-commit](~/.agents/skills/my-commit/SKILL.md) and
    [task-commit](~/.agents/references/orchestration.md#task-commit).
-   Do not ask again. A push or a pull request still needs its own ask.
+   Do not ask again.
 3. **Check** — Confirm the branch and repo state. Note pre-existing
    changes. Follow
    [tests-pass](~/.agents/references/orchestration.md#tests-pass).
@@ -66,8 +66,8 @@ for `NEEDS_CONTEXT`, `BLOCKED`, `DONE_WITH_CONCERNS`, and
    when broad). A fix from this pass is a new task. Run steps 4 to 7
    for it, then follow
    [full-suite](~/.agents/references/orchestration.md#full-suite).
-10. **Hand off** — Point me at `my-pr`. Do not push. Do not open the PR
-    yourself.
+10. **Pull request** — Run [my-pr](~/.agents/skills/my-pr/SKILL.md). It
+    pushes the branch and opens or updates the pull request. Do not ask.
 
 ## Dispatch
 
