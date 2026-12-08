@@ -1,5 +1,5 @@
 ---
-description: Reviews one draft for audience, structure, and missing substance.
+description: Reviews one draft for audience, structure, missing substance, and wording.
 mode: subagent
 permissions:
   - { action: edit, resource: "*", effect: deny }

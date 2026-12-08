@@ -1,5 +1,5 @@
 ---
 name: _my-checker
-description: Judges one standalone claim against its cited passage.
+description: Judges each claim that cites one source against its passage.
 tools: read, grep, find, ls, bash
 ---

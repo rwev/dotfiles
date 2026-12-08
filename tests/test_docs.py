@@ -477,15 +477,23 @@ class BuildGateTests(DocTest):
         self.assertIn('Do not paste the diff', rules)
 
     def test_write_runs_each_pass_once_per_chunk(self):
-        write = (DOCS / 'skills/my-write/SKILL.md').read_text()
+        write = ' '.join((DOCS / 'skills/my-write/SKILL.md').read_text().split())
         rules = (DOCS / 'references/orchestration.md').read_text()
+        terms = (DOCS / 'references/terms.md').read_text()
         self.assertIn('orchestration.md#edit-pass', write)
         self.assertIn('<a id="edit-pass"></a>', rules)
         self.assertIn('Do not re-run a pass', ' '.join(rules.split()))
-        self.assertIn('skip this step when the piece is one chunk', write.lower())
-        self.assertIn('start one drafter per section together', ' '.join(write.split()))
-        self.assertNotIn('fix-cap', ''.join(path.read_text() for path in all_docs()))
-        self.assertNotIn('fresh editor again', write)
+        self.assertIn('start one drafter per section together', write)
+        self.assertIn('one `_my-checker` lane per source', write)
+        for token in ['short piece', 'long piece', 'factual claim']:
+            self.assertEqual(terms.count(f'| `{token}`'), 1)
+        self.assertIn('skip this step for a `short piece`', write.lower())
+        self.assertIn('only for a `long piece` with more than one chunk', write)
+        self.assertIn('skip this step when the chunk has no `factual claim`', write)
+        self.assertFalse(list((ROOT / '.agents/agents').glob('_my-tightener*')))
+        text = ''.join(path.read_text() for path in all_docs())
+        for stale in ['fix-cap', 'tightener', 'Needs substance', 'Needs cuts', 'fresh editor again']:
+            self.assertNotIn(stale, text)
 
     def test_no_fanout_cap(self):
         text = ''.join(path.read_text() for path in all_docs())

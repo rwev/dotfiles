@@ -120,12 +120,12 @@ Use these rules from `my-plan`, `my-build`, and related skills.
 ## Document loop
 
 - <a id="edit-pass"></a>Run each pass once per chunk, in this order:
-  `_my-editor`, `_my-checker`, `_my-tightener`. After a pass, resume the
-  chunk's `_my-drafter` once with its findings: the editor's Critical and
-  Important findings, each `Ungrounded` claim, or the tightener's
-  replacements. Skip the fix pass when the pass has none. Do not re-run a
-  pass.
+  `_my-editor`, then `_my-checker` lanes. After a pass, resume the chunk's
+  `_my-drafter` once with its findings: the editor's Critical and
+  Important findings, or each `Ungrounded` claim. Skip the fix pass when the
+  pass has none. Do not re-run a pass.
 - Start a chunk's passes when its drafter stops. Do not wait for other
   chunks.
-- Run the whole-document `_my-editor` pass only when the document has more
+- A checker lane gives a verdict per claim. Do not merge lanes.
+- Run the whole-document `_my-editor` pass only for a `long piece` with more
   than one chunk. A fix from that pass is a new chunk. Run its passes once.

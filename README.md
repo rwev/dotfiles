@@ -348,7 +348,7 @@ into `~/.pi/agent/extensions` and generates the roles into
 `~/.pi/agent/agents`. The extension adds a `subagent` tool. Each call
 starts a fresh `pi -p` child with the role prompt, the parent's model,
 and the role's `--tools` allowlist. Pi has no web tools. The reviewer,
-security reviewer, editor, and tightener get `read`, `grep`,
+security reviewer, and editor get `read`, `grep`,
 `find`, and `ls` only. The drafter adds `edit` and `write`. The explorer
 and the checker add `bash`. The implementer adds `edit`, `write`, and
 `bash`. The Pi security reviewer has no web access. The explorer and the
@@ -404,15 +404,14 @@ explorer profile disables MCP access. Grok `web_fetch`, used by the explorer,
 the checker, and the security reviewer, works only when `features.web_fetch`
 is on.
 
-The same adapters install `_my-drafter`, `_my-editor`, `_my-checker`, and
-`_my-tightener`. The drafter can edit and has no shell. The editor and the
-tightener can read and search the supplied draft. They have no edit tool,
-no shell, and no web tools. OpenCode denies `edit`, `shell`, `webfetch`,
-`websearch`, and `subagent` for both. Claude and Grok checkers can open a
+The same adapters install `_my-drafter`, `_my-editor`, and `_my-checker`.
+The drafter can edit and has no shell. The editor can read and search the
+supplied draft. It has no edit tool, no shell, and no web tools. OpenCode
+denies `edit`, `shell`, `webfetch`, `websearch`, and `subagent` for it. Claude and Grok checkers can open a
 cited URL and have no web search. Copilot's checker has `execute` and
 `web`, which covers search and fetch. OpenCode's checker allows
 `webfetch` and shell and does not deny web search, so search stays
-allowed. Grok disables MCP on all four. These limits are not a filesystem
+allowed. Grok disables MCP on all three. These limits are not a filesystem
 sandbox.
 
 `my-plan`, `my-research`, and `my-build` keep no state on disk. `my-plan` hands

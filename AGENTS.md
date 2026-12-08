@@ -121,13 +121,16 @@ review brief are in `.agents/references/orchestration.md`.
 
 `my-write` is the document loop. Agree a brief first. When no sources were
 supplied, the loop also requires `_my-explorer`. One drafter writes the
-outline, then the piece, after you approve the outline. Reference sections
-that do not refer to each other use one drafter each, all at once. Each
-drafted chunk runs one editor pass, one claim-check pass, and one tightener
-pass, in that order, as soon as its drafter stops. The drafter applies each
-pass's findings once. No pass runs twice. A whole-document editor runs only
-when the document has more than one chunk. Outline approval is not commit
-approval. The loop does not commit. The steps are in `.agents/skills/my-write/SKILL.md`.
+outline, then the piece, after you approve the outline. A short piece skips
+the outline. Reference sections that do not refer to each other use one
+drafter each, all at once. Each drafted chunk runs one editor pass (structure,
+then wording) and one claim-check pass, as soon as its drafter stops. One
+checker runs per cited source. A chunk with no factual claim skips the check.
+The drafter applies each pass's findings once. No pass runs twice. A
+whole-document editor runs only for a long piece with more than one chunk.
+Terms and thresholds are in `.agents/references/terms.md`. Outline approval
+is not commit approval. The loop does not commit. The steps are in
+`.agents/skills/my-write/SKILL.md`.
 
 ## Checkout constraints
 
