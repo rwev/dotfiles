@@ -1,14 +1,13 @@
 ---
 name: my-plan
 description: >-
-  Scope a task before any code is written: explore how it currently works,
-  surface every open decision — including ones never raised — ask them, and
-  flag consequential risks.
-  TRIGGER — invoke whenever the user wants a task explored, scoped, or
-  planned before code is written (e.g. "how would we approach X", "plan this
-  out", "what would it take to do X", "scope this change", "plan this out in
-  depth", "what do we need to decide before starting X"). SKIP when they want
-  it built — use my-build instead.
+  Scope a task before any code is written: explore how it currently
+  works, surface every open decision — including ones never raised — ask
+  them, and flag consequential risks. TRIGGER — invoke whenever the user
+  wants a task explored, scoped, or planned before code is written (e.g.
+  "how would we approach X", "plan this out", "what do we need to decide
+  before starting X"). SKIP when they want it built — use my-build
+  instead.
 compatibility: Requires native subagents and the _my-explorer role.
 ---
 
@@ -39,7 +38,6 @@ Do not edit files or write code. Follow
    - **High importance + high rework cost** → must ask.
    - **Low on either axis** → decide yourself with a one-line reason. Do
      not ask just to be thorough.
-   When unsure, ask.
 4. For each question to ask, prepare a recommended answer with a one-line
    reason, plus realistic alternatives and trade-offs.
 5. Batch questions in the native question tool (recommendation first), else

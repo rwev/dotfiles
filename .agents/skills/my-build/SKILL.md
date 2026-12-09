@@ -1,11 +1,10 @@
 ---
 name: my-build
 description: >-
-  Break a task into a reviewed, subagent-executed build loop.
-  TRIGGER — invoke whenever the user wants a non-trivial task actually
-  implemented end-to-end, not just planned (e.g. "build X", "implement X",
-  "add feature X", "let's get this done"). SKIP for read-only planning — use
-  my-plan instead.
+  Break a task into a reviewed, subagent-executed build loop. TRIGGER —
+  invoke whenever the user wants a non-trivial task actually implemented
+  end-to-end, not just planned (e.g. "build X", "implement X", "let's
+  get this done"). SKIP for read-only planning — use my-plan instead.
 compatibility: Requires native subagents and _my-explorer, _my-implementer, and _my-reviewer roles.
 ---
 
@@ -49,7 +48,9 @@ for `NEEDS_CONTEXT`, `BLOCKED`, `DONE_WITH_CONCERNS`, and
    [Scheduling](~/.agents/references/orchestration.md#scheduling).
 5. **Freeze** — When a task's writer stops, freeze its diff to a
    [diff file](~/.agents/references/orchestration.md#review-brief).
-   Run its `targeted tests`. Those results go in the review brief.
+   Get its `targeted tests` result per
+   [tests-reuse](~/.agents/references/orchestration.md#tests-reuse). That
+   result goes in the review brief.
 6. **Review** — As soon as a task is frozen, dispatch a fresh
    `_my-reviewer` once for its diff. Do not wait for other tasks. Always
    review, even small tasks. Then follow

@@ -46,12 +46,6 @@ and `_my-security-reviewer`. Include task requirements
 and the task baseline.
 These agents cannot run git or tests. A commit range alone is not enough.
 If context is missing, have the agent request the missing context.
-
-For a document, `_my-editor` gets the brief, the outline, the path to
-the draft, and the source list. `_my-checker` gets one source's claims, each a
-sentence and its passage, not the article. `_my-drafter` gets the brief, the
-style sheet, the sources, and which pass this is. None of them see this
-chat or a drafter report. The drafter has no shell.
 EOF
   fi
   if [[ -f "$local_override" ]]; then

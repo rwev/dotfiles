@@ -67,70 +67,13 @@ use the tokens in `terms.md`.
 
 ## Workflow architecture
 
-Skills and references own the loop. This section is the map. Follow the
-linked files for the rules.
+Skills and references own the loops. Follow the linked files for the rules.
 
-`my-build` is the implementation loop. The steps are in
-`.agents/skills/my-build/SKILL.md`. This map uses that order:
-
-1. **Plan.** Use the latest `## Plan` block in this conversation when it
-   is for this task. Otherwise write the same compact task list after
-   `_my-explorer`. `my-research` answers a question and stops. Start
-   `my-plan` only when asked. The rule is in
-   `.agents/skills/my-build/SKILL.md`.
-2. **Approve.** Show the task list and wait. That go-ahead authorizes
-   one commit per `completed` task. The rule is in
-   `.agents/skills/my-build/SKILL.md`.
-3. **Check.** Confirm the branch and repo state. Note pre-existing
-   changes. Follow
-   [tests-pass](.agents/references/orchestration.md#tests-pass).
-4. **Implement.** Dispatch `_my-implementer` for each task whose
-   dependencies are `completed`. It writes one task and reports changed
-   paths. It writes a failing test first when the task has testable
-   behavior. Docs, config, and scaffolding are implemented directly. It
-   does not commit. See `.agents/agents/_my-implementer.md`.
-5. **Freeze.** When a task's writer stops, freeze its diff to a diff
-   file and run its `targeted tests`.
-6. **Review.** As soon as a task is frozen, dispatch a fresh
-   `_my-reviewer` once on its diff. Then follow
-   [review-pass](.agents/references/orchestration.md#review-pass).
-7. **Commit.** As soon as the task is `completed`, follow
-   `.agents/skills/my-commit/SKILL.md`. Do not wait for the other tasks,
-   and do not ask again. The gate is
-   [task-commit](.agents/references/orchestration.md#task-commit).
-8. **Full tests.** After all tasks are `completed`, follow
-   [full-suite](.agents/references/orchestration.md#full-suite).
-9. **Final review.** Skip it for a one-task build. Otherwise review the
-   full range (base is the commit before the first task). A fix from
-   that pass is a new task. Run steps 4 to 7 for it, then follow
-   [full-suite](.agents/references/orchestration.md#full-suite).
-10. **Pull request.** Run `my-pr`. It pushes the branch and opens or
-   updates the pull request. Do not ask.
-
-`my-build` requires `_my-explorer`, `_my-implementer`, and
-`_my-reviewer`. Stop when one is missing. Do not replace that review
-with your own.
-
-`my-security` audits with `_my-security-reviewer`. It sits outside the
-`my-build` required set. `my-tidy` may clean a diff inline when
-`_my-reviewer` is missing. `my-build` stops instead.
-
-Status tokens and verdict tokens are in
-`.agents/references/terms.md`. Scheduling, fan-out, recovery, and the
-review brief are in `.agents/references/orchestration.md`.
-
-`my-write` is the document loop. Agree a brief first. When no sources were
-supplied, the loop also requires `_my-explorer`. One drafter writes the
-outline, then the piece, after you approve the outline. A short piece skips
-the outline. Reference sections that do not refer to each other use one
-drafter each, all at once. Each drafted chunk runs one editor pass (structure,
-then wording) and one claim-check pass, as soon as its drafter stops. One
-checker runs per cited source. A chunk with no factual claim skips the check.
-The drafter applies each pass's findings once. No pass runs twice. A
-whole-document editor runs only for a long piece with more than one chunk.
-Terms and thresholds are in `.agents/references/terms.md`. Outline approval
-is not commit approval. The loop does not commit. The steps are in
-`.agents/skills/my-write/SKILL.md`.
+- `my-build` is the implementation loop: `.agents/skills/my-build/SKILL.md`.
+- `my-write` is the document loop: `.agents/skills/my-write/SKILL.md`.
+- Scheduling, fan-out, recovery, and the review brief:
+  `.agents/references/orchestration.md`.
+- Status, verdict, and document tokens: `.agents/references/terms.md`.
 
 ## Checkout constraints
 

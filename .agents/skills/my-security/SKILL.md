@@ -1,12 +1,11 @@
 ---
 name: my-security
 description: >-
-  Audit code for security vulnerabilities before it ships.
-  TRIGGER — invoke whenever the user wants a security review of the current
-  diff or a named area (e.g. "security review this", "is this safe to
-  ship", "audit this for vulnerabilities", "check this for security
-  issues"). SKIP for general code quality — use my-tidy or my-review;
-  this is security-specific, not a substitute for either.
+  Audit code for security vulnerabilities before it ships. TRIGGER —
+  invoke whenever the user wants a security review of the current diff
+  or a named area (e.g. "security review this", "is this safe to ship",
+  "audit this for vulnerabilities"). SKIP for general code quality — use
+  my-tidy or my-review.
 compatibility: Requires native subagents and the _my-security-reviewer role.
 ---
 
@@ -27,7 +26,7 @@ Dispatch fresh `_my-security-reviewer` lane(s) per
    bundle (auth/IDOR; input/injection/output; secrets/crypto/deps/config).
 2. Give each lane the
    [review brief](~/.agents/references/orchestration.md#review-brief),
-   plus what changed and why and the overall file list.
+   plus what changed and why and the paths in that lane's scope.
 3. Merge findings per
    [lane merge](~/.agents/references/orchestration.md#lane-merge). Check auth and dataflow across
    clusters during that merge.

@@ -13,6 +13,12 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = Path(__file__).resolve().parents[1]
+ASK_COMMANDS = [
+    'git push *--force*', 'git push -f', 'git push -f *', 'git push * -f',
+    'git push * -f *', 'git reset --hard', 'git reset --hard *',
+    'rm -rf', 'rm -rf *', 'rm -fr', 'rm -fr *',
+]
+ASK_RULES = [f'Bash({command})' for command in ASK_COMMANDS]
 GROK_DEFAULTS = {
     'models': {'default_reasoning_effort': 'high'},
     'memory': {'enabled': False},
@@ -32,7 +38,7 @@ GROK_DEFAULTS = {
         'Read(**/*.pem)', 'Read(**/*.key)', 'Read(**/id_rsa)',
         'Read(**/id_ed25519)', 'Read(**/credentials.json)',
         'Read(**/.ssh/**)', 'Read(**/.aws/credentials)',
-    ]},
+    ], 'ask': ASK_RULES},
 }
 
 
@@ -344,6 +350,15 @@ class InstallerTests(unittest.TestCase):
 
         run(str(bare))
         self.assertEqual(calls[0], ['read', 'bash', 'edit', 'write', 'subagent'])
+        broken = self.home / 'broken-bin'
+        broken.mkdir()
+        for tool in ['pi', 'node']:
+            (broken / tool).symlink_to(shutil.which(tool))
+        (broken / 'tsc').write_text('#!/bin/sh\n[ "$1" = --version ] && echo "Version 7.0.0" && exit 0\nexit 1\n')
+        (broken / 'tsc').chmod(0o755)
+        output = run(str(broken))
+        self.assertIn('language server unavailable', output)
+        self.assertNotIn('No diagnostics', output)
         if has_tsc7:
             self.assertIn('TS2322', run(self.env['PATH']))
 
@@ -565,7 +580,8 @@ class InstallerTests(unittest.TestCase):
             'subagent_model_inheritance = false',
             '[sandbox]', 'profile = "read-only"',
             '[compat.claude]', 'agents = true',
-            '[permission]', 'deny = [', '  "Read(local/**)",', ']', '',
+            '[permission]', 'deny = [', '  "Read(local/**)",', ']',
+            'ask = [', '  "Bash(local *)",', ']', '',
         ])
         (grok / 'config.toml').write_text(config)
         self.install('--tools=grok')
@@ -573,6 +589,19 @@ class InstallerTests(unittest.TestCase):
         before = self.snapshot()
         self.install('--tools=grok')
         self.assertEqual(before, self.snapshot())
+
+    def test_ask_rules_match_in_every_harness(self):
+        claude = json.loads((ROOT / '.claude/settings.json').read_text())
+        opencode = json.loads((ROOT / '.opencode/opencode.json').read_text())
+        grok = tomllib.loads((ROOT / '.grok/config.toml').read_text())
+        self.assertEqual(claude['permissions']['ask'], ASK_RULES)
+        self.assertEqual(grok['permission']['ask'], ASK_RULES)
+        bash = opencode['permission']['bash']
+        self.assertEqual(list(bash), ['*'] + ASK_COMMANDS)
+        self.assertEqual(set(bash.values()), {'allow', 'ask'})
+        # Grok and older Claude builds do not match the bare command with ` *`.
+        for bare in ('git push -f', 'git reset --hard', 'rm -rf', 'rm -fr'):
+            self.assertIn(bare, ASK_COMMANDS)
 
     def test_grok_multiline_deny_insertion(self):
         grok = self.home / '.grok'

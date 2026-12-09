@@ -1,13 +1,12 @@
 ---
 name: my-commit
 description: >-
-  Stage changes and write a concise conventional-commit message.
-  TRIGGER — invoke whenever the user asks to commit, save, or check in changes,
-  including as one step of a larger instruction (e.g. "commit this", "make sure
-  changes are committed", "commit and push", "commit then do X") or when asking
-  to reword/rewrite a commit message, or when `my-build` finishes a task
-  and authorizes its commit. Prefer this over running `git commit`
-  directly.
+  Stage changes and write a concise conventional-commit message. TRIGGER
+  — invoke whenever the user asks to commit, save, or check in changes,
+  including as one step of a larger instruction (e.g. "commit this",
+  "commit and push", "commit then do X"), to reword a commit message, or
+  when `my-build` authorizes a task commit. Prefer this over running
+  `git commit` directly.
 ---
 
 Review the current working-tree changes and create a git commit.

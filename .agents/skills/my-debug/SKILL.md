@@ -2,12 +2,11 @@
 name: my-debug
 description: >-
   Root-cause-first investigation of a bug, test failure, or unexpected
-  behavior. Reports the mechanism and a fix recommendation; does not apply
-  the fix. TRIGGER — invoke whenever the user wants a bug or failure
-  diagnosed (e.g. "why is X broken", "debug this", "figure out why this
-  test fails", "root-cause this"). SKIP once the cause is already known and
-  they just want it fixed — implement directly, or use my-build for
-  non-trivial fixes.
+  behavior. Reports the mechanism and a fix recommendation; does not
+  apply the fix. TRIGGER — invoke whenever the user wants a bug or
+  failure diagnosed (e.g. "why is X broken", "debug this", "root-cause
+  this"). SKIP once the cause is known and they want it fixed —
+  implement directly, or use my-build for non-trivial fixes.
 ---
 
 Bug/failure: the thing the user just asked about.

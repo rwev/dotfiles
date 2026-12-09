@@ -26,7 +26,7 @@ Dispatch fresh `_my-reviewer` lane(s) per
    with its tests).
 2. Give each lane the
    [review brief](~/.agents/references/orchestration.md#review-brief),
-   plus what changed and why and the overall file list.
+   plus what changed and why and the paths in that lane's scope.
 3. Merge findings per
    [lane merge](~/.agents/references/orchestration.md#lane-merge).
 4. Relay findings (`file:line`, description, severity) and final verdict.

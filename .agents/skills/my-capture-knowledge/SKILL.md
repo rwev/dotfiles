@@ -1,14 +1,12 @@
 ---
 name: my-capture-knowledge
 description: >-
-  Capture the current session's work — analysis, learnings, investigation,
-  root causes, architecture, and change set — into a well-organized markdown
-  file at the workspace root.
-  TRIGGER — invoke whenever the user wants the current session's work
-  preserved (e.g. "capture this knowledge", "write this up", "save what we
-  learned", "document this investigation before we lose it"). SKIP for
-  routine code comments or commit messages — this is for standalone knowledge
-  capture, not code changes.
+  Capture the current session's work — analysis, learnings,
+  investigation, root causes, architecture, and change set — into a
+  well-organized markdown file at the workspace root. TRIGGER — invoke
+  whenever the user wants the current session's work preserved (e.g.
+  "capture this knowledge", "write this up", "save what we learned").
+  SKIP for code comments or commit messages.
 ---
 
 Distill everything of substance from this conversation — analysis,

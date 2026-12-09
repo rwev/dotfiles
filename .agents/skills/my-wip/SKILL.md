@@ -1,10 +1,10 @@
 ---
 name: my-wip
 description: >-
-  Checkpoint current work-in-progress with a labeled stash.
-  TRIGGER — invoke whenever the user wants to save or checkpoint in-progress
-  work without committing it (e.g. "save my progress", "checkpoint this",
-  "stash this for now", "let me park this and switch branches").
+  Checkpoint current work-in-progress with a labeled stash. TRIGGER —
+  invoke whenever the user wants to save or checkpoint in-progress work
+  without committing it (e.g. "save my progress", "stash this for now",
+  "let me park this and switch branches").
 ---
 
 Save the current work as a checkpoint I can return to.

@@ -1,7 +1,8 @@
 // TypeScript and JavaScript language intelligence for Pi. Wraps the native
 // language server of TypeScript 7 (`tsc --lsp --stdio`), one per project root.
 // Tools: ts_diagnostics, ts_hover, ts_definition. After a write or edit of a
-// TS or JS file, the errors in that file join the tool result.
+// TS or JS file, the errors in that file join the tool result. A server that
+// times out or exits stays down for the session, so later calls fail fast.
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, extname, join, resolve } from "node:path";
@@ -43,22 +44,41 @@ class Server {
 	private proc: ChildProcess;
 	private buffer = Buffer.alloc(0);
 	private nextId = 1;
-	private pending = new Map<number, (result: any) => void>();
+	private pending = new Map<number, (error: Error | null, result?: any) => void>();
 	private versions = new Map<string, number>();
+	private stderr = "";
+	down?: string;
+	reported = false;
 	ready: Promise<void>;
 
 	constructor(root: string, tsc: string) {
-		this.proc = spawn(tsc, ["--lsp", "--stdio"], { cwd: root, stdio: ["pipe", "pipe", "ignore"] });
+		this.proc = spawn(tsc, ["--lsp", "--stdio"], { cwd: root, stdio: ["pipe", "pipe", "pipe"] });
 		this.proc.stdout!.on("data", (chunk) => this.read(chunk));
+		this.proc.stderr!.on("data", (chunk) => (this.stderr = (this.stderr + chunk).slice(-300)));
+		this.proc.stdin!.on("error", (error) => this.fail(error.message));
+		this.proc.on("error", (error) => this.fail(error.message));
+		this.proc.on("exit", (code) => this.fail(`exited with code ${code}`));
 		this.ready = this.request("initialize", {
 			processId: process.pid,
 			rootUri: pathToFileURL(root).href,
 			workspaceFolders: [{ uri: pathToFileURL(root).href, name: "root" }],
 			capabilities: { textDocument: { hover: { contentFormat: ["plaintext"] } } },
 		}).then(() => this.notify("initialized", {}));
+		this.ready.catch(() => {});
+	}
+
+	// Mark the server down and reject every waiting request.
+	private fail(reason: string) {
+		if (this.down) return;
+		const detail = this.stderr.trim().split("\n").pop();
+		this.down = `TypeScript language server unavailable: ${reason}${detail ? ` (${detail})` : ""}. Restart Pi to retry.`;
+		this.proc.kill();
+		for (const reject of this.pending.values()) reject(new Error(this.down));
+		this.pending.clear();
 	}
 
 	private send(message: object) {
+		if (this.down) return;
 		const body = Buffer.from(JSON.stringify({ jsonrpc: "2.0", ...message }));
 		this.proc.stdin!.write(`Content-Length: ${body.length}\r\n\r\n`);
 		this.proc.stdin!.write(body);
@@ -75,7 +95,7 @@ class Server {
 			if (message.id !== undefined && message.method) {
 				this.send({ id: message.id, result: null }); // Refuse server requests.
 			} else if (message.id !== undefined) {
-				this.pending.get(message.id)?.(message.error ? null : message.result);
+				this.pending.get(message.id)?.(null, message.error ? null : message.result);
 				this.pending.delete(message.id);
 			}
 		}
@@ -86,11 +106,12 @@ class Server {
 	}
 
 	request(method: string, params: object): Promise<any> {
+		if (this.down) return Promise.reject(new Error(this.down));
 		const id = this.nextId++;
-		return new Promise((resolveRequest) => {
-			this.pending.set(id, resolveRequest);
+		return new Promise((resolveRequest, rejectRequest) => {
+			this.pending.set(id, (error, result) => (error ? rejectRequest(error) : resolveRequest(result)));
 			this.send({ id, method, params });
-			setTimeout(() => this.pending.delete(id) && resolveRequest(null), 30000).unref();
+			setTimeout(() => this.pending.has(id) && this.fail("no answer within 30 s"), 30000).unref();
 		});
 	}
 
@@ -202,7 +223,15 @@ export default function (pi: ExtensionAPI) {
 		const path = (event.input as { path?: string }).path;
 		if (!path || !LANGUAGES[extname(path)]) return;
 		const file = resolve(ctx.cwd, path);
-		const errors = (await serverFor(file).sync(file)).filter((d) => (d.severity ?? 1) === 1);
+		const server = serverFor(file);
+		if (server.reported) return;
+		let errors;
+		try {
+			errors = (await server.sync(file)).filter((d) => (d.severity ?? 1) === 1);
+		} catch (error) {
+			server.reported = true;
+			return { content: [...event.content, { type: "text", text: `\n${(error as Error).message}` }] };
+		}
 		if (!errors.length) return;
 		return { content: [...event.content, { type: "text", text: `\nTypeScript errors:\n${format(path, errors, 10)}` }] };
 	});

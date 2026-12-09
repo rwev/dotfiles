@@ -36,8 +36,11 @@ full report in your final response.
    remove text that the attached sources support. A wording fix uses the
    shorter wording you were given. It does not add a fact or reorder
    sections.
-   Narrow an `Ungrounded` claim to what the evidence supports. Do not delete
-   a definition or background that the audience needs.
+   Narrow an `Ungrounded` claim to what the evidence supports. Never delete
+   a definition or background that the audience needs without a trace. Keep
+   it as a sentence that is labeled as background, with no citation, and name
+   it in `Concerns:`. Omit a sentence the audience does not need, and name
+   that in `Concerns:` too.
 6. Never write the file under `.agents`. Never stage or commit.
 
 ## Rules
@@ -55,6 +58,6 @@ End with this report:
 ```
 Status: DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT
 Files: <paths, or "none">
-Concerns: <one line, or "none">
+Concerns: <one line; list each ungrounded background sentence, or "none">
 Question: <one question for NEEDS_CONTEXT, or "none">
 ```

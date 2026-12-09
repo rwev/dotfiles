@@ -35,9 +35,10 @@ and [edit-pass](~/.agents/references/orchestration.md#edit-pass).
    [Writing prose](~/.agents/AGENTS.md#writing-prose) rules. Any other
    genre says to lead with the point and use one wording for one meaning.
 2. If the user already supplied sources, skip the lanes and pass that
-   set. Otherwise ask each `_my-explorer` a question whose answer holds
-   one claim, one locator, and one quote, and read those from its normal
-   report. Do not invent a merge.
+   set. Otherwise start one `_my-explorer` per source, all together. A
+   source is one file, one URL, or one coherent source area. Ask each for
+   every fact the brief's questions need from its source, each with a
+   locator and a quote. Read their normal reports. Do not invent a merge.
 3. Skip this step for a `short piece`, unless the user asks for an outline.
    Otherwise ask a fresh `_my-drafter` for the outline alone. Show it and
    wait. Outline approval is not commit approval.
@@ -54,17 +55,21 @@ and [edit-pass](~/.agents/references/orchestration.md#edit-pass).
    Important findings.
 6. Check: skip this step when the chunk has no `factual claim`. Otherwise
    break its text into one-sentence claims with pronouns filled in, and group
-   them by cited source. Dispatch one `_my-checker` lane per source, all
-   together. Resume `_my-drafter` once for the `Ungrounded` claims, limited to
-   evidence already returned.
+   them by cited source. A source is one cited file or one URL. Claims from
+   different lines of one file are one source. Start one `_my-checker` lane
+   per source, all together. Split a source with more claims than a
+   [checker batch](~/.agents/references/terms.md#checker-batch) into lanes of
+   at most that size. Each claim keeps its own sentence and passage.
+   Resume `_my-drafter` once for the `Ungrounded` claims, limited to evidence
+   already returned.
 7. Whole-document edit: run this step only for a `long piece` with more than
    one chunk. Ask a fresh `_my-editor` to read the assembled text. A fix from
    this pass is a new chunk. Run steps 5 and 6 for it.
 
 ## Dispatch
 
-- `_my-explorer`: the question, and where to look. Omit the piece and
-  the other lanes.
+- `_my-explorer`: its source, the brief's questions, and where to look.
+  Omit the piece and the other lanes.
 - Outline writer: the brief, the style sheet, and the source list.
   Pass: outline. See
   [`_my-drafter`](~/.agents/agents/_my-drafter.md).
@@ -75,21 +80,24 @@ and [edit-pass](~/.agents/references/orchestration.md#edit-pass).
   outline when one exists, the path to the draft, and the source list. For a
   section chunk, name the section. See
   [`_my-editor`](~/.agents/agents/_my-editor.md).
-- `_my-checker`: one source's locator and its claims, each a sentence with
-  the passage it cites. Omit the piece and other sources' claims. See
+- `_my-checker`: one source, or one
+  [checker batch](~/.agents/references/terms.md#checker-batch) of it, and
+  its claims, each a sentence with the passage it cites. Omit the piece
+  and other sources' claims. See
   [`_my-checker`](~/.agents/agents/_my-checker.md).
 
 ## Rules
 
 - Keep `_my-reviewer` and `_my-implementer` off this loop.
-- Resume `_my-drafter` for each fix pass.
-- Leave the pull request unopened. Do not commit.
+- Resume `_my-drafter` for each fix pass. Without resume, follow
+  [no-resume](~/.agents/references/orchestration.md#no-resume).
+- Do not commit or open a pull request.
 - Omit this chat, search logs, a writer diary, the writer's reasoning,
   a preferred ending, and a hoped-for verdict from every lane.
 - Do not send the draft back to its writer for a verdict. Do not
   convene writers until they agree.
 - Do not attach the article to a checker lane, even though fan-out
-  gives other lanes a target list. A checker sees only its source's
+  gives other lanes their scope. A checker sees only its source's
   claims.
 - Checkers do not extract those sentences.
 
