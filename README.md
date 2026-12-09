@@ -569,7 +569,7 @@ python3 tests/evals/run.py --harness claude --out evals.jsonl
 python3 tests/evals/run.py --harness grok --only build-median -- --model <model>
 ```
 
-Flags after `--` go to the harness. Claude runs `claude -p` with
+`--raw-dir DIR` keeps each task's raw output. Flags after `--` go to the harness. Claude runs `claude -p` with
 `stream-json` and `bypassPermissions`; Grok runs `--prompt-file` with
 `streaming-json` and `--always-approve`.
 

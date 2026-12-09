@@ -12,7 +12,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-LANE_TOOL = r'(?i)^(task|agent|subagent|spawn_?agent)$'
+LANE_TOOL = r'(?i)^(task|agent|(spawn_)?sub_?agent|spawn_?agent)$'
 
 
 def command(harness, prompt_file, extra):
@@ -72,6 +72,9 @@ def run_task(task, args):
             if isinstance(stdout, bytes):
                 stdout = stdout.decode(errors='replace')
         wall = round(time.monotonic() - start, 1)
+        if args.raw_dir:
+            Path(args.raw_dir).mkdir(parents=True, exist_ok=True)
+            (Path(args.raw_dir) / f"{task['id']}.jsonl").write_text(stdout)
         lanes, final = parse(stdout.splitlines(), args.lane_tool)
         check = None
         if task.get('check'):
@@ -91,6 +94,7 @@ def main():
     parser.add_argument('--only', nargs='*', help='task ids to run')
     parser.add_argument('--out', default='evals.jsonl', help='JSONL file to append to')
     parser.add_argument('--timeout', type=int, default=1800, help='seconds per task')
+    parser.add_argument('--raw-dir', help='save each task\'s raw output here')
     parser.add_argument('--lane-tool', default=LANE_TOOL,
                         help='regex for the subagent tool name')
     parser.add_argument('--dry-run', action='store_true', help='print commands only')
