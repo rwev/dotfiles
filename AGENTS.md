@@ -4,7 +4,7 @@ Instructions for agents that edit this checkout. People start at
 [README.md](README.md).
 
 This repository installs a minimal zsh setup and a shared agent layer.
-Thin adapters install that layer for Claude, OpenCode, Copilot, Grok, and Pi.
+Thin adapters install that layer for Claude, OpenCode, Copilot, and Grok.
 
 ## Instruction files
 

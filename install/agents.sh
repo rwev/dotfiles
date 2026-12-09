@@ -36,7 +36,7 @@ render_instructions() {
     printf '\n'
     cat "$DOTFILES_DIR/.agents/personas/my-humble-servant.md" || return
   fi
-  if [[ "$harness" == grok || "$harness" == pi ]]; then
+  if [[ "$harness" == grok ]]; then
     cat <<'EOF'
 
 ## Subagent review context
@@ -127,7 +127,7 @@ install_native_agents() {
     name="$(basename "$src" .md)"
     template=""
     case "$harness" in
-      claude|opencode|grok|pi) dest="$dir/$name.md"; template="$DOTFILES_DIR/.$harness/templates/agents/$name.md" ;;
+      claude|opencode|grok) dest="$dir/$name.md"; template="$DOTFILES_DIR/.$harness/templates/agents/$name.md" ;;
       copilot) dest="$dir/$name.agent.md"; template="$DOTFILES_DIR/.copilot/agents/$name.agent.md" ;;
     esac
     if $DRY_RUN; then
@@ -252,44 +252,9 @@ install_grok() {
   link_file "$DOTFILES_DIR/.grok/statusline.sh" "$GROK_DIR/statusline.sh"
 }
 
-# Select the theme when settings.json has no theme. Keep every other key.
-install_pi_theme() {
-  local theme="$DOTFILES_DIR/.pi/my-gruvbox.json" settings="$PI_DIR/settings.json" name tmp
-  link_file "$theme" "$PI_DIR/themes/my-gruvbox.json"
-  if $DRY_RUN; then
-    info "Selecting Pi theme in $settings when unset"
-    return
-  fi
-  if [[ -e "$settings" || -L "$settings" ]]; then
-    json_is_object "$settings" || { warn "Not a JSON object, so no Pi theme selected: $settings"; return; }
-    jq -e '.theme != null' "$settings" &>/dev/null && return
-  fi
-  name="$(jq -r .name "$theme")" || return
-  tmp="$(mktemp "${settings}.tmp.XXXXXX")" || return
-  if ! { [[ -e "$settings" ]] && cat "$settings" || echo '{}'; } | jq --arg name "$name" '.theme = $name' > "$tmp"; then
-    rm "$tmp"
-    return 1
-  fi
-  if [[ -e "$settings" || -L "$settings" ]]; then
-    backup_file "$settings" || { rm "$tmp"; return 1; }
-  fi
-  mv "$tmp" "$settings" || { rm "$tmp"; return 1; }
-}
-
-install_pi() {
-  ensure_directory "$PI_DIR"
-  install_instructions "$PI_DIR/AGENTS.md" true pi
-  install_native_agents pi "$PI_DIR/agents"
-  link_file "$DOTFILES_DIR/.pi/my-subagents.ts" "$PI_DIR/extensions/my-subagents.ts"
-  link_file "$DOTFILES_DIR/.pi/my-footer.ts" "$PI_DIR/extensions/my-footer.ts"
-  link_file "$DOTFILES_DIR/.pi/my-typescript-lsp.ts" "$PI_DIR/extensions/my-typescript-lsp.ts"
-  command -v tsc &>/dev/null && [[ "$(tsc --version 2>/dev/null)" == "Version "[7-9]* ]] || warn "Pi TypeScript tools need TypeScript 7 on PATH or in a project. Run: npm i -g typescript"
-  install_pi_theme
-}
-
 summarize_harnesses() {
   local tool installed="" excluded="" example
-  for tool in claude opencode copilot grok pi; do
+  for tool in claude opencode copilot grok; do
     if [[ ",$TOOLS," == *",$tool,"* ]]; then
       installed+="${installed:+, }$tool"
     else
@@ -316,7 +281,6 @@ install_agents() {
       opencode) install_opencode ;;
       copilot) install_copilot ;;
       grok) install_grok ;;
-      pi) install_pi ;;
     esac
   done
   summarize_harnesses

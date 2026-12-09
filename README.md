@@ -104,7 +104,7 @@ bash ~/dotfiles/install.sh --git --zshrc
 bash ~/dotfiles/install.sh --agents-only
 
 # Agents with an explicit harness list.
-bash ~/dotfiles/install.sh --agents --tools=claude,opencode,copilot,grok,pi
+bash ~/dotfiles/install.sh --agents --tools=claude,opencode,copilot,grok
 ```
 
 More `--agents-only` examples are under "Install or update agents only".
@@ -176,13 +176,11 @@ See the [Agent Skills specification](https://agentskills.io/specification) and
 | OpenCode      | `~/.config/opencode/AGENTS.md`               | Reads `~/.agents/skills`. [Docs](https://opencode.ai/docs/skills/).                                                    |
 | Copilot CLI   | `~/.copilot/copilot-instructions.md`         | Reads `~/.agents/skills`. [Docs](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills). |
 | Grok Build    | `~/.grok/AGENTS.md`                          | Reads `~/.agents/skills`. [Docs](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/08-skills.md). |
-| Pi            | `~/.pi/agent/AGENTS.md`                      | Reads `~/.agents/skills`. [Docs](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/skills.md). |
 
 Native instruction loading differs. See [Claude memory](https://code.claude.com/docs/en/memory),
 [OpenCode rules](https://opencode.ai/docs/rules/),
 [Copilot instructions](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions), and
-[Grok project rules](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/12-project-rules.md), and
-[Pi configuration](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/configuration.md).
+[Grok project rules](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/12-project-rules.md).
 
 Personas and specialist roles have no common discovery format. Their prompt
 bodies are shared. Each harness template holds only that harness's frontmatter.
@@ -203,13 +201,13 @@ bash install.sh --agents-only --dry-run
 # Install shared content only, for explicit loading.
 bash install.sh --agents-only --tools=universal
 
-# Install all five adapters.
-bash install.sh --agents-only --tools=claude,opencode,copilot,grok,pi
+# Install all four adapters.
+bash install.sh --agents-only --tools=claude,opencode,copilot,grok
 ```
 
 `--agents-only` skips packages, shell changes, and unrelated dotfiles.
 `--tools` also selects adapters during the normal full bootstrap. Omit it to
-select Claude and Grok Build. OpenCode, Copilot, and Pi install only when
+select Claude and Grok Build. OpenCode and Copilot install only when
 you list them. `--tools` replaces the default list. To keep Claude
 and Grok, list them too. Every selection installs the shared layer. Use
 `universal` alone. No common launch wrapper is installed.
@@ -222,7 +220,6 @@ OpenCode uses `$XDG_CONFIG_HOME/opencode` (default `~/.config/opencode`).
 Grok Build uses `GROK_HOME` directly, with `~/.grok` as the default. It still
 reads shared skills from `~/.agents/skills` with a custom home. The installer
 does not create duplicate Grok skill links.
-Pi uses `PI_CODING_AGENT_DIR`, with `~/.pi/agent` as the default.
 
 ### Sources and defaults
 
@@ -242,11 +239,6 @@ Pi uses `PI_CODING_AGENT_DIR`, with `~/.pi/agent` as the default.
 | `.grok/templates/agents/`               | Native Grok specialist metadata, outside discovery.            |
 | `.grok/config.toml`                     | Grok runtime defaults and command statusline wiring.           |
 | `.grok/statusline.sh`                   | Model, effort, project, branch, context use, and session cost. |
-| `.pi/templates/agents/`                 | Native Pi specialist metadata, outside discovery.              |
-| `.pi/my-subagents.ts`                   | Pi `subagent` tool, outside project extension discovery.       |
-| `.pi/my-footer.ts`                      | Pi one-line footer in the Claude statusline order.             |
-| `.pi/my-gruvbox.json`                   | Pi Gruvbox Dark theme.                                         |
-| `.pi/my-typescript-lsp.ts`              | Pi TypeScript diagnostics, hover, and definition tools.        |
 
 Rules keep changes small, reuse existing code, require verification, and report
 failures honestly. Explicit user instructions override these personal defaults.
@@ -255,12 +247,12 @@ The default persona is `my-humble-servant`. Each adapter supplies it once:
 
 - Claude uses a generated native output style; global instructions contain rules only.
 - OpenCode loads the neutral persona through its `instructions` setting.
-- Copilot, Grok, and Pi receive rules plus the persona in global instructions.
+- Copilot and Grok receive rules plus the persona in global instructions.
 
 Claude (`permissions.ask`), Grok (`[permission] ask`), and OpenCode
 (`permission.bash`) ask before `git push --force`, `-f`, or
-`--force-with-lease`, `git reset --hard`, and `rm -rf`. Copilot and Pi have no
-config-file command rules, so they get none. The rules match agent shell
+`--force-with-lease`, `git reset --hard`, and `rm -rf`. Copilot has no
+config-file command rules, so it gets none. The rules match agent shell
 calls only; the `.gitconfig` `pf` alias is unaffected. Each list names the
 bare commands too, because Grok and older Claude builds do not match
 `git reset --hard *` against `git reset --hard`. Claude and Grok skip these
@@ -332,7 +324,7 @@ the named skill. Syntax depends on the harness.
 installer does not link it into `$HOME`. Use it from this checkout to edit
 the agent docs.
 
-The Claude, OpenCode, Copilot, Grok, and Pi adapters install
+The Claude, OpenCode, Copilot, and Grok adapters install
 `_my-implementer`, `_my-reviewer`,
 `_my-security-reviewer`, and `_my-explorer`. Reviewer
 profiles omit native edit tools or restrict edit permissions. Claude,
@@ -354,63 +346,11 @@ filesystem sandbox. Grok's implementer can read, edit, and run shell
 commands. It does not disable MCP.
 See [Grok subagents](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/16-subagents.md).
 
-Pi has no native subagents. The Pi adapter links `.pi/my-subagents.ts`
-into `~/.pi/agent/extensions` and generates the roles into
-`~/.pi/agent/agents`. The extension adds a `subagent` tool. Each call
-starts a fresh `pi -p` child with the role prompt, the parent's model,
-and the role's `--tools` allowlist. Pi has no web tools. The reviewer,
-security reviewer, and editor get `read`, `grep`,
-`find`, and `ls` only. The drafter adds `edit` and `write`. The explorer
-and the checker add `bash`. The implementer adds `edit`, `write`, and
-`bash`. The Pi security reviewer has no web access. The explorer and the
-checker reach the web through shell only. A child starts with
-`--no-extensions`, `--no-skills`, `--no-prompt-templates`, and
-`--no-mcp`, and with `DOTFILES_PI_SUBAGENT` set. The extension registers
-no tool when that variable is set, so a child cannot start a subagent.
-The generated `~/.pi/agent/AGENTS.md` has the same review context as
-Grok. These limits are not a filesystem sandbox. See
-[Pi extensions](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/extensions.md).
-
-The Pi adapter also links the `my-gruvbox` theme into
-`~/.pi/agent/themes`. It uses the medium-contrast dark
-[Gruvbox](https://github.com/morhetz/gruvbox) palette (background `#282828`),
-which is MIT licensed. The installer sets `"theme": "my-gruvbox"` in
-`~/.pi/agent/settings.json` only when that file has no `theme`. It keeps
-every other key and saves the old file as `settings.json.bak`. A settings
-file that is not a JSON object stays unchanged, and the installer warns.
-The `my-footer` extension replaces Pi's two-line footer with one line in
-the order of the Claude statusline: model, directory, git branch, session
-cost, and context use. It adds the thinking level after the model, and
-it shows the statuses that other extensions set. Context use turns
-yellow above 70% and red above 90%. Pi does not report the Claude
-statusline's line counts or session limit. The footer is Pi code, so it
-does not run the Claude script. Subagent children start with
-`--no-extensions` and print mode has no footer, so the footer does not
-affect them. Select another theme with `/settings`; the installer keeps
-that choice. See [Pi themes](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/themes.md).
-
-Pi has no built-in language server support. The `my-typescript-lsp`
-extension adds `ts_diagnostics`, `ts_hover`, and `ts_definition`. It runs
-`tsc --lsp --stdio`, the language server inside
-[TypeScript 7](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/),
-one process for each project root. It starts that process on first use and
-stops it when the session ends. After a `write` or `edit` of a TypeScript or
-JavaScript file, the errors in that file join the tool result. The
-extension prefers a project's own `node_modules/.bin/tsc`, then `tsc` on
-`PATH`. It needs version 7 or newer. `typescript-language-server` does not
-work with TypeScript 7. When no such `tsc` exists, the installer warns, the
-extension adds no tools, and Pi shows a notice at startup. Install one with
-`npm i -g typescript`. The installer never runs npm. Subagent children start
-with `--no-extensions`, so they have no TypeScript tools. They can run `tsc`
-through `bash` when their role allows it. Community packages such as
-`pi-lsp-extension` cover more languages. The installer does not use them,
-because they run unreviewed third-party code with full permissions.
-
 `my-plan` and `my-research` dispatch `_my-explorer` for read-only code and web
 research. Each harness that installs it gives it read, search, and shell
 tools, and web tools when the harness has them.
 Explorer profiles omit native edit tools or restrict edit permissions. It is
-read-only by instruction on Claude, OpenCode, Copilot, Grok, and Pi. The Grok
+read-only by instruction on Claude, OpenCode, Copilot, and Grok. The Grok
 explorer profile disables MCP access. Grok `web_fetch`, used by the explorer,
 the checker, and the security reviewer, works only when `features.web_fetch`
 is on.
@@ -480,7 +420,6 @@ Global instruction overrides are appended from these machine-local files:
 | OpenCode      | `~/.config/opencode/AGENTS.local.md`                      |
 | Copilot CLI   | `~/.copilot/copilot-instructions.local.md`                |
 | Grok Build    | `~/.grok/AGENTS.local.md`                                 |
-| Pi            | `~/.pi/agent/AGENTS.local.md`                             |
 
 These paths follow custom native homes when set. Pre-existing unmanaged global
 instructions are saved and imported into the local instruction file.
@@ -534,10 +473,8 @@ Check native discovery after installation:
 - Claude: inspect `/memory`, `/context`, and available skills.
 - Copilot: inspect `/instructions`, `copilot skill list`, and custom agents.
 - Grok: run `grok inspect --json` to inspect instructions, skills, and agents.
-- Pi: inspect the startup diagnostics, then run `/skill:my-commit`. Ask Pi
-  which agents its `subagent` tool lists.
 
-The suite is 103 tests. When `grok` is on `PATH`, native discovery checks the
+The suite is 97 tests. When `grok` is on `PATH`, native discovery checks the
 nine specialist definitions and the fifteen installed skills in isolated
 homes. It sends no model requests. `my-ai-toolkit` stays undiscovered. Active
 instructions contain one rules body and one persona when the Claude adapter
@@ -550,13 +487,6 @@ retries discovery with `--sandbox off`. The native check also discovers the
 secret-read rules. Actual sandbox enforcement and Grok specialist execution
 remain unverified. Interactive Claude discovery remains unverified. The
 suite does not launch OpenCode or Copilot.
-
-When `pi` is on `PATH`, the suite runs Pi against a local fake model. The
-parent dispatches a role, and the test checks the tools that the child
-offers. It also checks that a child with `DOTFILES_PI_SUBAGENT` set, or
-with `--no-extensions`, has no `subagent` tool. A second test checks that
-the TypeScript tools appear only when a TypeScript 7 `tsc` exists, and that
-`ts_diagnostics` reports an error. It sends no real model requests.
 
 ### Evals
 
@@ -598,7 +528,6 @@ dotfiles/
 ├── .opencode/          # Native settings and metadata templates
 ├── .copilot/agents/    # Native specialist metadata
 ├── .grok/              # Native defaults, statusline, and templates
-├── .pi/                # Subagent and footer extensions, theme, and templates
 └── tests/              # Installer checks, doc lint, and evals
 ```
 
