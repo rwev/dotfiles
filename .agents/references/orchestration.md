@@ -80,9 +80,10 @@ Use these rules from `my-plan`, `my-build`, and related skills.
 - Split into non-overlapping lanes: distinct questions, hypotheses, file
   clusters (pair source with its tests), or audit categories. Start lanes
   together and do not repeat an investigation.
-- Give each lane the overall goal, full target list, its narrow scope, and
-  the global constraints. The brief is the whole context. Do not pass the
-  parent chat.
+- Give each lane the overall goal, its narrow scope with the paths in it,
+  and the global constraints that bind that scope. Never paste or attach
+  another lane's diff or file contents. The brief is the whole
+  context. Do not pass the parent chat.
 - <a id="review-brief"></a>For `_my-reviewer` and `_my-security-reviewer`, include
   task requirements, global constraints, the task baseline, test results, and
   the path to a diff file, when they exist. Write the full scoped diff, with
@@ -91,7 +92,8 @@ Use these rules from `my-plan`, `my-build`, and related skills.
   file when the pass ends. For the reviewer, also include test seams,
   pre-existing changes to ignore, owned paths, and `Files:`, when they
   exist. A commit range may label the diff. It does not replace the diff
-  file or the test output. A standalone `my-review` or `my-security` run
+  file or the test output. A reviewer reads `git log` only when the brief
+  has no diff file. A standalone `my-review` or `my-security` run
   sends test results only when available.
 - On `NEEDS_CONTEXT` or `Verdict: Needs context`, supply the missing context,
   then resume that same lane under [Recovery](#recovery). After an
@@ -101,8 +103,9 @@ Use these rules from `my-plan`, `my-build`, and related skills.
   not replace the harness sandbox. Parallel `_my-implementer` writers must
   follow [Scheduling](#scheduling) for disjoint paths and resources.
 - <a id="lane-merge"></a>Merge inside one role. Resume any context lane first.
-  Deduplicate by `file:line` and issue, check cross-boundary interfaces across
-  clusters, and resolve or flag contradictions. Take the strictest verdict on
+  Deduplicate by `file:line` and issue, then check cross-boundary interfaces
+  across clusters yourself, since no lane sees another lane's paths. Resolve
+  or flag contradictions. Take the strictest verdict on
   that role's scale in [Verdicts](~/.agents/references/terms.md#verdicts). If
   the resumed lane still lacks context, the wave verdict is `Needs context`.
 

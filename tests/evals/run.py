@@ -2,7 +2,9 @@
 """Run the fixed eval tasks headless on one harness and log one JSON line per task."""
 import argparse
 import json
+import os
 import re
+import signal
 import shutil
 import subprocess
 import sys
@@ -55,6 +57,19 @@ def parse(lines, lane_tool):
     return lanes, final
 
 
+def run_group(cmd, cwd, timeout, **kwargs):
+    """Run cmd in its own process group; on timeout kill the whole group."""
+    proc = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, text=True, start_new_session=True, **kwargs)
+    try:
+        stdout, _ = proc.communicate(timeout=timeout)
+        return stdout, proc.returncode
+    except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, signal.SIGKILL)
+        stdout, _ = proc.communicate()
+        return stdout, 'timeout'
+
+
 def run_task(task, args):
     with tempfile.TemporaryDirectory(prefix=f"eval-{task['id']}-") as tmp:
         root = Path(tmp)
@@ -62,15 +77,8 @@ def run_task(task, args):
         prompt_file = root / 'prompt.md'
         prompt_file.write_text(task['prompt'])
         start = time.monotonic()
-        try:
-            proc = subprocess.run(command(args.harness, prompt_file, args.extra), cwd=cwd,
-                                  stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                                  timeout=args.timeout)
-            stdout, exit_code = proc.stdout, proc.returncode
-        except subprocess.TimeoutExpired as error:
-            stdout, exit_code = error.stdout or '', 'timeout'
-            if isinstance(stdout, bytes):
-                stdout = stdout.decode(errors='replace')
+        stdout, exit_code = run_group(command(args.harness, prompt_file, args.extra), cwd,
+                                      args.timeout)
         wall = round(time.monotonic() - start, 1)
         if args.raw_dir:
             Path(args.raw_dir).mkdir(parents=True, exist_ok=True)
@@ -78,8 +86,7 @@ def run_task(task, args):
         lanes, final = parse(stdout.splitlines(), args.lane_tool)
         check = None
         if task.get('check'):
-            check = subprocess.run(task['check'], shell=True, cwd=cwd,
-                                   capture_output=True).returncode == 0
+            check = run_group(task['check'], cwd, args.timeout, shell=True)[1] == 0
         return {
             'id': task['id'], 'skill': task['skill'], 'harness': args.harness,
             'exit': exit_code, 'wall_s': wall, 'turns': final.get('num_turns'),
@@ -93,7 +100,7 @@ def main():
     parser.add_argument('--harness', choices=['claude', 'grok'], required=True)
     parser.add_argument('--only', nargs='*', help='task ids to run')
     parser.add_argument('--out', default='evals.jsonl', help='JSONL file to append to')
-    parser.add_argument('--timeout', type=int, default=1800, help='seconds per task')
+    parser.add_argument('--timeout', type=int, default=1800, help='seconds per task and per check')
     parser.add_argument('--raw-dir', help='save each task\'s raw output here')
     parser.add_argument('--lane-tool', default=LANE_TOOL,
                         help='regex for the subagent tool name')

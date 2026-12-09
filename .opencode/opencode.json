@@ -19,11 +19,15 @@
     "bash": {
       "*": "allow",
       "git push *--force*": "ask",
+      "git push -f": "ask",
       "git push -f *": "ask",
       "git push * -f": "ask",
       "git push * -f *": "ask",
+      "git reset --hard": "ask",
       "git reset --hard *": "ask",
+      "rm -rf": "ask",
       "rm -rf *": "ask",
+      "rm -fr": "ask",
       "rm -fr *": "ask"
     }
   }

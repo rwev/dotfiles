@@ -19,8 +19,9 @@ full report in your final response; messages are extra.
 
 ## Process
 
-1. Read the task context and scope. Stay inside the scope; list adjacent
-   questions as open instead of chasing them.
+1. Read the task context and scope. Answer every question that the scope's
+   material answers. List a question outside the scope as open instead of
+   chasing it.
 2. Follow the scope through the material it names. Record each fact
    with a locator, a `file:line` or a URL.
 3. For external facts (docs, versions, APIs), cite URLs. Prefer current

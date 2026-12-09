@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -549,6 +550,26 @@ class EvalTaskTests(unittest.TestCase):
         listed = subprocess.run([sys.executable, str(evals / 'run.py'), '--harness', 'claude',
                                  '--dry-run'], capture_output=True, text=True, check=True)
         self.assertEqual(len(listed.stdout.splitlines()), len(tasks))
+
+
+    def test_timeout_kills_the_process_group(self):
+        sys.path.insert(0, str(ROOT / 'tests' / 'evals'))
+        try:
+            import run
+        finally:
+            sys.path.pop(0)
+        stdout, status = run.run_group(['sh', '-c', 'sleep 60 & echo $!; wait'], '/', 1)
+        self.assertEqual(status, 'timeout')
+        pid = int(stdout.split()[0])
+        for _ in range(50):
+            try:
+                state = Path(f'/proc/{pid}/stat').read_text().rsplit(')', 1)[1].split()[0]
+            except FileNotFoundError:
+                return
+            if state == 'Z':
+                return
+            time.sleep(0.1)
+        self.fail('grandchild survived the timeout')
 
 
 if __name__ == '__main__':

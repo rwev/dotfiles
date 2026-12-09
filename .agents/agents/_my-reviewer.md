@@ -19,8 +19,9 @@ full report in your final response; messages are extra.
 
 ## Process
 
-Read the task requirements and the supplied diff file in full. If you
-have a shell, also read `git log base..head` for a committed range.
+Read the task requirements and the supplied diff file in full. Read
+`git log base..head` only when the brief names a committed range and has no
+diff file, and you have a shell.
 If the diff file is missing or unreadable, end with
 `Verdict: Needs context` and ask the coordinator for it. Use the
 supplied baseline or pre-existing changes to separate prior work. Review
@@ -95,7 +96,8 @@ the cruft can mislead (a comment that lies, a wrapper that hides a side
 effect). Important = a shrink of more than a few lines, or reuse of an
 existing helper, that does not change behavior. Minor = a nit or optional
 polish. If nothing survived scrutiny, say so plainly — don't
-invent findings to seem thorough. Verdict `Approved` unless a finding is
+invent findings to seem thorough. A check that found nothing is not an item.
+Do not narrate the checklist. Verdict `Approved` unless a finding is
 Critical or Important; Minor findings may accompany `Approved`. End with
 one line: `Verdict: Approved`, `Verdict: Needs fixes`, or
 `Verdict: Needs context`. Use `Needs context` only when missing input blocks

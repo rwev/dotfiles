@@ -26,7 +26,7 @@ Dispatch fresh `_my-security-reviewer` lane(s) per
    bundle (auth/IDOR; input/injection/output; secrets/crypto/deps/config).
 2. Give each lane the
    [review brief](~/.agents/references/orchestration.md#review-brief),
-   plus what changed and why and the overall file list.
+   plus what changed and why and the paths in that lane's scope.
 3. Merge findings per
    [lane merge](~/.agents/references/orchestration.md#lane-merge). Check auth and dataflow across
    clusters during that merge.

@@ -261,8 +261,11 @@ Claude (`permissions.ask`), Grok (`[permission] ask`), and OpenCode
 (`permission.bash`) ask before `git push --force`, `-f`, or
 `--force-with-lease`, `git reset --hard`, and `rm -rf`. Copilot and Pi have no
 config-file command rules, so they get none. The rules match agent shell
-calls only; the `.gitconfig` `pf` alias is unaffected. Claude skips the ask in
-`bypassPermissions` mode.
+calls only; the `.gitconfig` `pf` alias is unaffected. Each list names the
+bare commands too, because Grok and older Claude builds do not match
+`git reset --hard *` against `git reset --hard`. Claude and Grok skip these
+asks in `bypassPermissions` or always-approve mode, which is the Grok default
+here (checked on Grok 1.0.106). Use a `deny` rule there for a hard block.
 
 Existing model, reasoning, permission, memory, plugin, and UI defaults stay in
 place. Copilot keeps vendor runtime defaults. The installer adds no
@@ -534,7 +537,7 @@ Check native discovery after installation:
 - Pi: inspect the startup diagnostics, then run `/skill:my-commit`. Ask Pi
   which agents its `subagent` tool lists.
 
-The suite is 101 tests. When `grok` is on `PATH`, native discovery checks the
+The suite is 103 tests. When `grok` is on `PATH`, native discovery checks the
 nine specialist definitions and the fifteen installed skills in isolated
 homes. It sends no model requests. `my-ai-toolkit` stays undiscovered. Active
 instructions contain one rules body and one persona when the Claude adapter

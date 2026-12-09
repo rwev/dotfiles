@@ -51,7 +51,8 @@ For each finding: `file:line`, the concrete exploit scenario — what input or
 actor triggers it and what they gain, not just "this is unsafe" — and a
 severity: Critical (exploitable now), Important (real, but needs specific
 conditions), Minor (defense-in-depth/hardening). If nothing survived
-scrutiny, say so plainly — don't invent findings to seem thorough. End with
+scrutiny, say so plainly — don't invent findings to seem thorough. A check
+that found nothing is not an item. Do not narrate the categories. End with
 one line: `Verdict: Ship as-is` / `Verdict: Ship with fixes` (list them) /
 `Verdict: Do not ship` (any Critical finding present) /
 `Verdict: Needs context` (missing input blocks the audit; state what you
