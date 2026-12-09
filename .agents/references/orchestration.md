@@ -114,9 +114,8 @@ Use these rules from `my-plan`, `my-build`, and related skills.
 - After an interruption or a context gap, resume the same native agent
   (explorer, implementer, or reviewer). Do this also when no state is on disk.
 - Resume the same implementer or drafter for the fix pass.
-- <a id="no-resume"></a>When the harness has no resume (Pi starts each
-  child with `--no-session`), dispatch a fresh agent of the same role with
-  the prior report, the paths it wrote, and the findings to apply.
+- <a id="no-resume"></a>When the harness has no resume, dispatch a fresh agent of
+  the same role with the prior report, the paths it wrote, and the findings to apply.
 - Resume a reviewer only for an interrupted pass of the same
   diff. Use a fresh independent agent for a changed diff.
 - Replace an agent only when native resume is not available and the prior

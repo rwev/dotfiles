@@ -9,8 +9,6 @@ import json
 import tomllib
 import shutil
 import shlex
-import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = Path(__file__).resolve().parents[1]
 ASK_COMMANDS = [
@@ -76,7 +74,7 @@ class InstallerTests(unittest.TestCase):
         self.home.mkdir()
         self.env = {k: v for k, v in os.environ.items() if k not in {
             'CLAUDE_CONFIG_DIR', 'COPILOT_HOME', 'XDG_CONFIG_HOME',
-            'GROK_HOME', 'PI_CODING_AGENT_DIR', 'XDG_DATA_HOME'}}
+            'GROK_HOME', 'XDG_DATA_HOME'}}
         self.env['HOME'] = str(self.home)
         self.root = ROOT
 
@@ -126,8 +124,7 @@ class InstallerTests(unittest.TestCase):
         names = ['_my-enforcer', '_my-tightener']
         generated = {f'{base}/{name}{suffix}' for name in names
                      for base, suffix in [('.claude/agents', '.md'), ('.config/opencode/agents', '.md'),
-                                          ('.copilot/agents', '.agent.md'), ('.grok/agents', '.md'),
-                                          ('.pi/agent/agents', '.md')]}
+                                          ('.copilot/agents', '.agent.md'), ('.grok/agents', '.md')]}
         for rel in generated:
             path = self.home / rel
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -141,7 +138,7 @@ class InstallerTests(unittest.TestCase):
             link.parent.mkdir(parents=True, exist_ok=True)
             link.symlink_to(ROOT / f'.agents/agents/{name}.md')
             links.append(link)
-        self.install('--tools=claude,opencode,copilot,grok,pi')
+        self.install('--tools=claude,opencode,copilot,grok')
         for link in links:
             self.assertFalse(link.is_symlink())
         self.assertEqual(edited.read_text(), 'my own role\n')
@@ -154,7 +151,7 @@ class InstallerTests(unittest.TestCase):
         for arg in ['--bogus', '--tools=', '--tools=bad', '--tools=claude,', '--tools=universal,opencode']:
             self.install(arg, ok=False)
             self.assertEqual(self.snapshot(), {})
-        for tool in ['gemini', 'amp', 'codex']:
+        for tool in ['gemini', 'amp', 'codex', 'pi']:
             result = self.install('--tools=claude,' + tool, ok=False)
             self.assertEqual(result.stderr, f'Unknown tool: {tool}\n')
             self.assertEqual(self.snapshot(), {})
@@ -174,16 +171,16 @@ class InstallerTests(unittest.TestCase):
         hint = 'List excluded harnesses in --tools to install them, e.g. --tools='
         for args, installed, excluded, example in [
             ((), 'Installed harnesses: claude, grok',
-             'Excluded harnesses: opencode, copilot, pi', 'claude,grok,opencode'),
+             'Excluded harnesses: opencode, copilot', 'claude,grok,opencode'),
             (('--dry-run',), 'Would install harnesses: claude, grok',
-             'Excluded harnesses: opencode, copilot, pi', 'claude,grok,opencode'),
+             'Excluded harnesses: opencode, copilot', 'claude,grok,opencode'),
             (('--tools=grok,opencode',), 'Installed harnesses: opencode, grok',
-             'Excluded harnesses: claude, copilot, pi', 'opencode,grok,claude'),
+             'Excluded harnesses: claude, copilot', 'opencode,grok,claude'),
             (('--tools=claude,opencode,copilot',),
              'Installed harnesses: claude, opencode, copilot',
-             'Excluded harnesses: grok, pi', 'claude,opencode,copilot,grok'),
+             'Excluded harnesses: grok', 'claude,opencode,copilot,grok'),
             (('--tools=universal',), 'Installed harnesses: none (shared layer only)',
-             'Excluded harnesses: claude, opencode, copilot, grok, pi', 'claude'),
+             'Excluded harnesses: claude, opencode, copilot, grok', 'claude'),
         ]:
             with self.subTest(args=args):
                 output = self.install(*args).stdout
@@ -191,8 +188,8 @@ class InstallerTests(unittest.TestCase):
                 self.assertEqual(output.count(excluded + '\n'), 1)
                 self.assertEqual(output.count(hint), 1)
                 self.assertIn(hint + example + '\n', output)
-        output = self.install('--tools=claude,opencode,copilot,grok,pi').stdout
-        self.assertIn('Installed harnesses: claude, opencode, copilot, grok, pi', output)
+        output = self.install('--tools=claude,opencode,copilot,grok').stdout
+        self.assertIn('Installed harnesses: claude, opencode, copilot, grok', output)
         self.assertIn('Excluded harnesses: none', output)
         self.assertNotIn(hint, output)
 
@@ -254,230 +251,6 @@ class InstallerTests(unittest.TestCase):
         before = self.snapshot()
         self.install()
         self.assertEqual(before, self.snapshot())
-
-    def test_pi_default_and_idempotent(self):
-        pi = self.home / '.pi/agent'
-        self.install('--tools=pi')
-        instructions = (pi / 'AGENTS.md').read_text()
-        self.assertIn('Global rules', instructions)
-        self.assertEqual(instructions.count('## Tone'), 1)
-        self.assertIn('## Subagent review context', instructions)
-        self.assertEqual(sorted(p.name for p in pi.iterdir()),
-                         ['AGENTS.md', 'agents', 'extensions', 'settings.json', 'themes'])
-        extension = pi / 'extensions/my-subagents.ts'
-        self.assertEqual(os.readlink(extension), str(ROOT / '.pi/my-subagents.ts'))
-        for name in ['my-footer', 'my-typescript-lsp']:
-            self.assertEqual(os.readlink(pi / f'extensions/{name}.ts'), str(ROOT / f'.pi/{name}.ts'))
-        self.assertEqual(os.readlink(pi / 'themes/my-gruvbox.json'), str(ROOT / '.pi/my-gruvbox.json'))
-        self.assertEqual(json.loads((pi / 'settings.json').read_text()), {'theme': 'my-gruvbox'})
-        read_tools = {'read', 'grep', 'find', 'ls'}
-        for role, extra in [('implementer', {'edit', 'write', 'bash'}), ('explorer', {'bash'}),
-                            ('reviewer', set()), ('security-reviewer', set()),
-                            ('drafter', {'edit', 'write'}), ('editor', set()),
-                            ('checker', {'bash'})]:
-            name = '_my-' + role
-            _, header, body = (pi / 'agents' / (name + '.md')).read_text().split('---', 2)
-            metadata = dict(line.split(': ', 1) for line in header.strip().splitlines())
-            self.assertEqual(metadata['name'], name)
-            self.assertEqual(set(metadata['tools'].split(', ')), read_tools | extra)
-            shared_body = (ROOT / '.agents/agents' / (name + '.md')).read_text().split('---', 2)[2]
-            self.assertTrue(body.endswith(shared_body.lstrip('\n')))
-        self.assertEqual(len(list((self.home / '.agents/skills').iterdir())), 15)
-        self.assertFalse((self.home / '.pi/agent/skills').exists())
-        for path in ['.claude', '.grok', '.copilot', '.config/opencode']:
-            self.assertFalse((self.home / path).exists(), path)
-        before = self.snapshot()
-        self.install('--tools=pi')
-        self.assertEqual(before, self.snapshot())
-        self.install('--tools=pi', '--dry-run')
-        self.assertEqual(before, self.snapshot())
-
-    @unittest.skipUnless(shutil.which('pi'), 'Pi CLI is not installed')
-    def test_pi_typescript_tools(self):
-        tsc = shutil.which('tsc')
-        has_tsc7 = tsc and subprocess.run([tsc, '--version'], capture_output=True, text=True).stdout.startswith('Version 7')
-        calls = []
-
-        class FakeModel(BaseHTTPRequestHandler):
-            def log_message(self, *args):
-                pass
-
-            def do_POST(self):
-                body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
-                tools = [tool['function']['name'] for tool in body.get('tools', [])]
-                results = [m['content'] for m in body['messages'] if m['role'] == 'tool']
-                calls.append(tools)
-                if 'ts_diagnostics' in tools and not results:
-                    arguments = json.dumps({'path': 'bad.ts'})
-                    delta = {'tool_calls': [{'index': 0, 'id': 'call', 'type': 'function',
-                                             'function': {'name': 'ts_diagnostics', 'arguments': arguments}}]}
-                    finish = 'tool_calls'
-                else:
-                    delta, finish = {'content': json.dumps(results) if results else 'tools=' + ','.join(tools)}, 'stop'
-                events = [{'choices': [{'index': 0, 'delta': {'role': 'assistant', **delta}}]},
-                          {'choices': [{'index': 0, 'delta': {}, 'finish_reason': finish}]}]
-                self.send_response(200)
-                self.send_header('Content-Type', 'text/event-stream')
-                self.end_headers()
-                for event in events:
-                    self.wfile.write(b'data: ' + json.dumps(event).encode() + b'\n\n')
-                self.wfile.write(b'data: [DONE]\n\n')
-
-        server = ThreadingHTTPServer(('127.0.0.1', 0), FakeModel)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
-        self.install('--tools=pi')
-        (self.home / '.pi/agent/models.json').write_text(json.dumps({'providers': {'fake': {
-            'baseUrl': f'http://127.0.0.1:{server.server_port}/v1', 'api': 'openai-completions',
-            'apiKey': 'unused', 'models': [{'id': 'fake'}]}}}))
-        project = self.home / 'project'
-        project.mkdir()
-        (project / 'tsconfig.json').write_text('{"compilerOptions": {"strict": true}}')
-        (project / 'bad.ts').write_text('export const n: string = 1;\n')
-        bare = self.home / 'bare-bin'
-        bare.mkdir()
-        for tool in ['pi', 'node']:
-            (bare / tool).symlink_to(shutil.which(tool))
-
-        def run(path):
-            calls.clear()
-            result = subprocess.run(['pi', '--offline', '--no-session', '-p', '--model', 'fake/fake', 'Check bad.ts.'],
-                                    cwd=project, env={**self.env, 'PATH': path}, capture_output=True,
-                                    text=True, timeout=120)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            return result.stdout
-
-        run(str(bare))
-        self.assertEqual(calls[0], ['read', 'bash', 'edit', 'write', 'subagent'])
-        broken = self.home / 'broken-bin'
-        broken.mkdir()
-        for tool in ['pi', 'node']:
-            (broken / tool).symlink_to(shutil.which(tool))
-        (broken / 'tsc').write_text('#!/bin/sh\n[ "$1" = --version ] && echo "Version 7.0.0" && exit 0\nexit 1\n')
-        (broken / 'tsc').chmod(0o755)
-        output = run(str(broken))
-        self.assertIn('language server unavailable', output)
-        self.assertNotIn('No diagnostics', output)
-        if has_tsc7:
-            self.assertIn('TS2322', run(self.env['PATH']))
-
-    def test_pi_theme_file(self):
-        theme = json.loads((ROOT / '.pi/my-gruvbox.json').read_text())
-        self.assertEqual(theme['name'], 'my-gruvbox')
-        self.assertEqual(theme['appearance'], 'dark')
-        self.assertEqual(len(theme['colors']), 56)  # 51 required, 5 optional
-        for role, value in theme['colors'].items():
-            with self.subTest(role=role):
-                self.assertTrue(value in theme['vars'] or re.fullmatch(r'#[0-9a-f]{6}', value), value)
-        for name, value in theme['vars'].items():
-            with self.subTest(var=name):
-                self.assertRegex(value, r'^#[0-9a-f]{6}$')
-                self.assertIn(name, theme['colors'].values())
-
-    def test_pi_theme_setting_keeps_user_choices(self):
-        pi = self.home / '.pi/agent'
-        pi.mkdir(parents=True)
-        settings = pi / 'settings.json'
-        for before, after in [('{"defaultModel": "x"}', {'defaultModel': 'x', 'theme': 'my-gruvbox'}),
-                              ('{"theme": "dark", "defaultModel": "x"}', {'theme': 'dark', 'defaultModel': 'x'})]:
-            with self.subTest(before=before):
-                settings.write_text(before)
-                self.install('--tools=pi')
-                self.assertEqual(json.loads(settings.read_text()), after)
-                self.install('--tools=pi')
-                self.assertEqual(json.loads(settings.read_text()), after)
-        self.assertEqual(json.loads((pi / 'settings.json.bak').read_text()), {'defaultModel': 'x'})
-        settings.write_text('[1]')
-        result = self.install('--tools=pi')
-        self.assertEqual(settings.read_text(), '[1]')
-        self.assertIn('no Pi theme selected', result.stdout)
-        self.assertEqual(list(pi.glob('settings.json.tmp.*')), [])
-
-    def test_pi_custom_home_and_local_override(self):
-        pi = self.home / 'custom pi'
-        self.env['PI_CODING_AGENT_DIR'] = str(pi)
-        pi.mkdir()
-        (pi / 'AGENTS.md').write_text('existing Pi instructions\n')
-        (pi / 'AGENTS.local.md').write_text('local Pi instructions\n')
-        (pi / 'auth.json').write_text('{}')
-        self.install('--tools=pi')
-        instructions = (pi / 'AGENTS.md').read_text()
-        self.assertIn('Global rules', instructions)
-        self.assertIn('local Pi instructions', instructions)
-        self.assertIn('existing Pi instructions', instructions)
-        self.assertEqual((pi / 'AGENTS.md.bak').read_text(), 'existing Pi instructions\n')
-        self.assertEqual((pi / 'auth.json').read_text(), '{}')
-        self.assertTrue((pi / 'agents/_my-reviewer.md').is_file())
-        self.assertTrue((pi / 'extensions/my-subagents.ts').is_symlink())
-        self.assertFalse((self.home / '.pi').exists())
-
-    @unittest.skipUnless(shutil.which('pi'), 'Pi CLI is not installed')
-    def test_pi_native_subagents(self):
-        # A local fake model asks the parent to dispatch one role, then logs
-        # the tools each Pi process offers. It sends no real model requests.
-        requests = []
-
-        class FakeModel(BaseHTTPRequestHandler):
-            def log_message(self, *args):
-                pass
-
-            def do_POST(self):
-                body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
-                tools = [tool['function']['name'] for tool in body.get('tools', [])]
-                results = [m['content'] for m in body['messages'] if m['role'] == 'tool']
-                requests.append(tools)
-                if 'subagent' in tools and not results:
-                    arguments = json.dumps({'agent': self.server.role, 'task': 'List your tools.'})
-                    delta = {'tool_calls': [{'index': 0, 'id': 'call', 'type': 'function',
-                                             'function': {'name': 'subagent', 'arguments': arguments}}]}
-                    finish = 'tool_calls'
-                else:
-                    text = json.dumps(results) if results else 'tools=' + ','.join(tools)
-                    delta, finish = {'content': text}, 'stop'
-                events = [{'choices': [{'index': 0, 'delta': {'role': 'assistant', **delta}}]},
-                          {'choices': [{'index': 0, 'delta': {}, 'finish_reason': finish}]}]
-                self.send_response(200)
-                self.send_header('Content-Type', 'text/event-stream')
-                self.end_headers()
-                for event in events:
-                    self.wfile.write(b'data: ' + json.dumps(event).encode() + b'\n\n')
-                self.wfile.write(b'data: [DONE]\n\n')
-
-        server = ThreadingHTTPServer(('127.0.0.1', 0), FakeModel)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
-        self.install('--tools=pi')
-        (self.home / '.pi/agent/models.json').write_text(json.dumps({'providers': {'fake': {
-            'baseUrl': f'http://127.0.0.1:{server.server_port}/v1', 'api': 'openai-completions',
-            'apiKey': 'unused', 'models': [{'id': 'fake'}]}}}))
-        project = self.home / 'project'
-        project.mkdir()
-        read_tools = {'read', 'grep', 'find', 'ls'}
-        for role, tools in [('_my-reviewer', read_tools), ('_my-drafter', read_tools | {'edit', 'write'}),
-                            ('_my-implementer', read_tools | {'edit', 'write', 'bash'})]:
-            with self.subTest(role=role):
-                server.role = role
-                requests.clear()
-                result = subprocess.run(['pi', '--offline', '--no-session', '-p', '--model', 'fake/fake',
-                                         'Dispatch the role.'], cwd=project, env=self.env,
-                                        capture_output=True, text=True, timeout=120)
-                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertEqual(len(requests), 3)
-                self.assertIn('subagent', requests[0])
-                self.assertEqual(set(requests[1]), tools)
-                self.assertIn('tools=' + ','.join(requests[1]), result.stdout)
-        for guard in [['--no-extensions'], []]:
-            with self.subTest(guard=guard):
-                env = dict(self.env)
-                if not guard:
-                    env['DOTFILES_PI_SUBAGENT'] = '1'
-                result = subprocess.run(['pi', '--offline', '--no-session', '-p', '--model', 'fake/fake',
-                                         *guard, '--tools', 'read,subagent', 'List your tools.'],
-                                        cwd=project, env=env, capture_output=True, text=True, timeout=120)
-                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertEqual(result.stdout.strip(), 'tools=read')
 
     def test_grok_custom_home(self):
         grok = self.home / 'custom grok'
@@ -1121,7 +894,6 @@ class InstallerTests(unittest.TestCase):
             ROOT / '.copilot/agents',
             ROOT / '.opencode/templates/agents',
             ROOT / '.grok/templates/agents',
-            ROOT / '.pi/templates/agents',
         ]
         offenders = []
         for root in roots:
