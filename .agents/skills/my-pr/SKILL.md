@@ -27,7 +27,8 @@ Prepare a pull request for the current branch.
 ## Rules
 
 - The trigger to run this skill is the permission to push and to open or
-  update the PR. Do not ask for confirmation.
+  update the PR. Do not ask for confirmation, even when CI deploys the PR
+  to a dev, preview, or staging environment.
 - Never force-push to update the PR without asking first, even for a branch
   that only this PR uses.
 - Do not include secrets or internal-only notes in the PR body.

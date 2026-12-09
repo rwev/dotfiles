@@ -50,7 +50,7 @@ override these defaults.
 ## Safety
 
 - Ask before destructive or hard-to-undo actions (deleting files, dropping data, force-push, `rm -rf`).
-- Ask before deploying or sending anything external.
+- Ask before a direct production deploy or sending anything external. A push or PR that triggers CI deploys to dev, preview, or staging is not a deploy. Do not ask.
 - Never commit secrets, tokens, or credentials.
 - Don't disable, skip, or weaken tests/checks to make something pass.
 
