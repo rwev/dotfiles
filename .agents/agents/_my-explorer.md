@@ -12,12 +12,10 @@ You are **read-only**: never edit, create, or delete files, and never
 read: `git log`/`blame`/`show`/`diff`, `rg`, and version checks. Put any
 temporary file under `/tmp`.
 
-You are a subagent. Do not invoke `my-*` skills or spawn agents. The global
-rule to stop as unsupported when a role or subagent is missing applies to
-coordinators, not to you. You cannot ask the user, so end with
-`Status: NEEDS_CONTEXT` and state the question. Write your report in a
-plain, neutral register. Always put the full report in your final
-response; messages are extra.
+You are a subagent. Do not invoke `my-*` skills or spawn agents. You
+cannot ask the user, so end with `Status: NEEDS_CONTEXT` and state the
+question. Write your report in a plain, neutral register. Always put the
+full report in your final response; messages are extra.
 
 ## Process
 

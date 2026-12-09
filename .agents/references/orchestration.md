@@ -16,9 +16,13 @@ Use these rules from `my-plan`, `my-build`, and related skills.
   resume the same agent.
 - Freeze a task's diff to a diff file when its writer stops. Review only
   that frozen diff. See [review brief](#review-brief).
+- <a id="tests-reuse"></a>When a writer stops, use its `Tests:` line as the
+  `targeted tests` result if no path in its `Files:` changed after it
+  stopped. Otherwise run the `targeted tests` once.
 - <a id="review-pass"></a>Run one reviewer pass per task. On `Needs fixes`,
-  send the Critical/Important findings to the same implementer once. Run
-  the task's `targeted tests` again after that fix pass. Do not re-review.
+  send the Critical/Important findings to the same implementer once. Get
+  the `targeted tests` result for that fix pass per
+  [tests-reuse](#tests-reuse). Do not re-review.
   If those tests fail, stop and report. When no Critical or Important
   finding exists, skip the fix pass.
 - <a id="completed"></a>A task is `completed` when its review pass and its
@@ -56,8 +60,8 @@ Use these rules from `my-plan`, `my-build`, and related skills.
 - Scope task diffs to owned product paths and supplied context, not peer work.
 - Tests can write resources. Parallel `targeted tests` need safe inputs and
   resources, or isolation. When none can be identified, the task runs none
-  and relies on the full suite. The coordinator's Freeze run of
-  `targeted tests` is the result that goes in the review brief. The
+  and relies on the full suite. The Freeze result of
+  `targeted tests` goes in the review brief. The
   coordinator runs the full suite once, serially, after all tasks are
   `completed`. Do not skip checks. Follow
   [full-suite](#full-suite) when that run fails.
@@ -107,6 +111,9 @@ Use these rules from `my-plan`, `my-build`, and related skills.
 - After an interruption or a context gap, resume the same native agent
   (explorer, implementer, or reviewer). Do this also when no state is on disk.
 - Resume the same implementer or drafter for the fix pass.
+- <a id="no-resume"></a>When the harness has no resume (Pi starts each
+  child with `--no-session`), dispatch a fresh agent of the same role with
+  the prior report, the paths it wrote, and the findings to apply.
 - Resume a reviewer only for an interrupted pass of the same
   diff. Use a fresh independent agent for a changed diff.
 - Replace an agent only when native resume is not available and the prior

@@ -15,6 +15,16 @@
       "**/credentials.json": "deny",
       "~/.ssh/**": "deny",
       "~/.aws/credentials": "deny"
+    },
+    "bash": {
+      "*": "allow",
+      "git push *--force*": "ask",
+      "git push -f *": "ask",
+      "git push * -f": "ask",
+      "git push * -f *": "ask",
+      "git reset --hard *": "ask",
+      "rm -rf *": "ask",
+      "rm -fr *": "ask"
     }
   }
 }

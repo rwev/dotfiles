@@ -1,11 +1,10 @@
 ---
 name: my-pr
 description: >-
-  Push the branch and open or update a pull request.
-  TRIGGER — invoke whenever the user asks to open/create a pull request or put
-  a branch up for review (e.g. "open a PR", "make a pull request", "ship this
-  branch", "put this up for review"), or when `my-build` reaches its pull
-  request step.
+  Push the branch and open or update a pull request. TRIGGER — invoke
+  whenever the user asks to open/create a pull request or put a branch
+  up for review (e.g. "open a PR", "ship this branch", "put this up for
+  review"), or when `my-build` reaches its pull request step.
 ---
 
 Prepare a pull request for the current branch.

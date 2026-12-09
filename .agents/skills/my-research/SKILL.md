@@ -2,13 +2,12 @@
 name: my-research
 description: >-
   Answer a research question and brainstorm the possibilities around it.
-  TRIGGER — invoke whenever the user wants a question researched, options
-  explored, or approaches compared (e.g. "research X", "look into X",
-  "what are the options for X", "brainstorm X", "compare approaches to X",
-  "find out how X works"). SKIP for one file, symbol, or concept — use
-  my-explain. SKIP for one dependency — use my-deps. SKIP for a bug or
-  test failure — use my-debug. SKIP when they want work scoped before
-  coding — use my-plan. SKIP when they want it built — use my-build.
+  TRIGGER — invoke whenever the user wants a question researched,
+  options explored, or approaches compared (e.g. "research X", "what are
+  the options for X", "compare approaches to X"). SKIP for one file,
+  symbol, or concept (my-explain), one dependency (my-deps), a bug or
+  test failure (my-debug), scoping before code (my-plan), or building
+  (my-build).
 compatibility: Requires native subagents and the _my-explorer role.
 ---
 

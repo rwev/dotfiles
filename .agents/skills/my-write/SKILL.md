@@ -82,8 +82,9 @@ and [edit-pass](~/.agents/references/orchestration.md#edit-pass).
 ## Rules
 
 - Keep `_my-reviewer` and `_my-implementer` off this loop.
-- Resume `_my-drafter` for each fix pass.
-- Leave the pull request unopened. Do not commit.
+- Resume `_my-drafter` for each fix pass. Without resume, follow
+  [no-resume](~/.agents/references/orchestration.md#no-resume).
+- Do not commit or open a pull request.
 - Omit this chat, search logs, a writer diary, the writer's reasoning,
   a preferred ending, and a hoped-for verdict from every lane.
 - Do not send the draft back to its writer for a verdict. Do not

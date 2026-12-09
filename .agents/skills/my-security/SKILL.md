@@ -1,12 +1,11 @@
 ---
 name: my-security
 description: >-
-  Audit code for security vulnerabilities before it ships.
-  TRIGGER — invoke whenever the user wants a security review of the current
-  diff or a named area (e.g. "security review this", "is this safe to
-  ship", "audit this for vulnerabilities", "check this for security
-  issues"). SKIP for general code quality — use my-tidy or my-review;
-  this is security-specific, not a substitute for either.
+  Audit code for security vulnerabilities before it ships. TRIGGER —
+  invoke whenever the user wants a security review of the current diff
+  or a named area (e.g. "security review this", "is this safe to ship",
+  "audit this for vulnerabilities"). SKIP for general code quality — use
+  my-tidy or my-review.
 compatibility: Requires native subagents and the _my-security-reviewer role.
 ---
 

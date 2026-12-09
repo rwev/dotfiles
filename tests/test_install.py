@@ -32,6 +32,9 @@ GROK_DEFAULTS = {
         'Read(**/*.pem)', 'Read(**/*.key)', 'Read(**/id_rsa)',
         'Read(**/id_ed25519)', 'Read(**/credentials.json)',
         'Read(**/.ssh/**)', 'Read(**/.aws/credentials)',
+    ], 'ask': [
+        'Bash(git push *--force*)', 'Bash(git push -f *)', 'Bash(git push * -f)',
+        'Bash(git push * -f *)', 'Bash(git reset --hard *)', 'Bash(rm -rf *)', 'Bash(rm -fr *)',
     ]},
 }
 
@@ -344,6 +347,15 @@ class InstallerTests(unittest.TestCase):
 
         run(str(bare))
         self.assertEqual(calls[0], ['read', 'bash', 'edit', 'write', 'subagent'])
+        broken = self.home / 'broken-bin'
+        broken.mkdir()
+        for tool in ['pi', 'node']:
+            (broken / tool).symlink_to(shutil.which(tool))
+        (broken / 'tsc').write_text('#!/bin/sh\n[ "$1" = --version ] && echo "Version 7.0.0" && exit 0\nexit 1\n')
+        (broken / 'tsc').chmod(0o755)
+        output = run(str(broken))
+        self.assertIn('language server unavailable', output)
+        self.assertNotIn('No diagnostics', output)
         if has_tsc7:
             self.assertIn('TS2322', run(self.env['PATH']))
 
@@ -565,7 +577,8 @@ class InstallerTests(unittest.TestCase):
             'subagent_model_inheritance = false',
             '[sandbox]', 'profile = "read-only"',
             '[compat.claude]', 'agents = true',
-            '[permission]', 'deny = [', '  "Read(local/**)",', ']', '',
+            '[permission]', 'deny = [', '  "Read(local/**)",', ']',
+            'ask = [', '  "Bash(local *)",', ']', '',
         ])
         (grok / 'config.toml').write_text(config)
         self.install('--tools=grok')

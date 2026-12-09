@@ -257,6 +257,13 @@ The default persona is `my-humble-servant`. Each adapter supplies it once:
 - OpenCode loads the neutral persona through its `instructions` setting.
 - Copilot, Grok, and Pi receive rules plus the persona in global instructions.
 
+Claude (`permissions.ask`), Grok (`[permission] ask`), and OpenCode
+(`permission.bash`) ask before `git push --force`, `-f`, or
+`--force-with-lease`, `git reset --hard`, and `rm -rf`. Copilot and Pi have no
+config-file command rules, so they get none. The rules match agent shell
+calls only; the `.gitconfig` `pf` alias is unaffected. Claude skips the ask in
+`bypassPermissions` mode.
+
 Existing model, reasoning, permission, memory, plugin, and UI defaults stay in
 place. Copilot keeps vendor runtime defaults. The installer adds no
 authentication or model configuration for it.
@@ -272,6 +279,7 @@ The adapter does not pin a model. Its defaults are:
 - A 600-second ask-user timeout; subagents and active-agent messages enabled.
 - Model inheritance for subagents; sandbox profile `off`.
 - Read-deny rules for common secret paths.
+- Ask rules for force-push, `git reset --hard`, and `rm -rf`.
 - `[compat.claude] agents = false`, to avoid duplicate Claude global instructions.
 
 Other Claude compatibility settings remain unchanged. The `grk`, `grkc`, and
@@ -526,7 +534,7 @@ Check native discovery after installation:
 - Pi: inspect the startup diagnostics, then run `/skill:my-commit`. Ask Pi
   which agents its `subagent` tool lists.
 
-The suite is 98 tests. When `grok` is on `PATH`, native discovery checks the
+The suite is 101 tests. When `grok` is on `PATH`, native discovery checks the
 nine specialist definitions and the fifteen installed skills in isolated
 homes. It sends no model requests. `my-ai-toolkit` stays undiscovered. Active
 instructions contain one rules body and one persona when the Claude adapter
@@ -546,6 +554,24 @@ offers. It also checks that a child with `DOTFILES_PI_SUBAGENT` set, or
 with `--no-extensions`, has no `subagent` tool. A second test checks that
 the TypeScript tools appear only when a TypeScript 7 `tsc` exists, and that
 `ts_diagnostics` reports an error. It sends no real model requests.
+
+### Evals
+
+`tests/evals/` holds ten fixed tasks across the skills. `run.py` runs them
+headless on one harness, each in a throwaway copy of a fixture or a clone of
+this repo. It appends one JSON line per task: wall time, turns, cost and
+token usage when the harness reports them, subagent lane count, and an
+optional check result. The unittest suite does not run them. Install the
+agents first, then:
+
+```bash
+python3 tests/evals/run.py --harness claude --out evals.jsonl
+python3 tests/evals/run.py --harness grok --only build-median -- --model <model>
+```
+
+Flags after `--` go to the harness. Claude runs `claude -p` with
+`stream-json` and `bypassPermissions`; Grok runs `--prompt-file` with
+`streaming-json` and `--always-approve`.
 
 ## File layout
 
@@ -570,7 +596,7 @@ dotfiles/
 ├── .copilot/agents/    # Native specialist metadata
 ├── .grok/              # Native defaults, statusline, and templates
 ├── .pi/                # Subagent and footer extensions, theme, and templates
-└── tests/              # Isolated installer checks and doc lint
+└── tests/              # Installer checks, doc lint, and evals
 ```
 
 ## Updating plugins

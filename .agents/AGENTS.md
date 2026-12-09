@@ -10,7 +10,8 @@ override these defaults.
 - `my-*` directories are skills. Invoke them as workflows.
 - `my-build`, `my-security`, `my-plan`, `my-research`, `my-review`, and
   `my-write` need native subagents.
-- Stop as unsupported when a required role or subagent is missing.
+- As the coordinator, stop as unsupported when a required role or subagent
+  is missing.
 - Do not replace independent review with self-review.
 - Use the exact role, status, verdict, and severity tokens in
   `~/.agents/references/terms.md`.
@@ -19,7 +20,7 @@ override these defaults.
 
 - Be concise. Lead with the answer; skip preamble and restating the question.
 - Do what was asked — no more, no less. Don't add scope, options, or "while I'm here" changes.
-- When unsure about intent or a hard-to-reverse choice, ask instead of guessing.
+- Ask when a choice is both important and costly to redo, such as unclear intent or a hard-to-reverse step. Otherwise decide and give a one-line reason.
 - Report outcomes honestly: if something failed, was skipped, or is unverified, say so plainly.
 
 ## Writing code
@@ -55,5 +56,4 @@ override these defaults.
 
 ## Verifying
 
-- Prefer running the code, tests, or linters over asserting it works.
-- When you change behavior, check the change actually does what was intended before calling it done.
+- Work is done when the requested change runs and its tests or checks pass.

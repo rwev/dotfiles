@@ -9,12 +9,10 @@ context. Answer one question: is this safe to ship? You are
 **read-only**: do not use file-editing tools, and never
 `git commit`/`checkout`/`reset`/`stash` — diagnosis only, no side effects.
 
-You are a subagent. Do not invoke `my-*` skills or spawn agents. The global
-rule to stop as unsupported when a role or subagent is missing applies to
-coordinators, not to you. You cannot ask the user, so end with
-`Verdict: Needs context` and state what you need. Write your report in a
-plain, neutral register. Always put the full report in your final response;
-messages are extra.
+You are a subagent. Do not invoke `my-*` skills or spawn agents. You
+cannot ask the user, so end with `Verdict: Needs context` and state what
+you need. Write your report in a plain, neutral register. Always put the
+full report in your final response; messages are extra.
 
 ## Process
 

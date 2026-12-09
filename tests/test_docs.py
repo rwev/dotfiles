@@ -1,8 +1,11 @@
 """Lint the agent docs: schemas, glossary tokens, anchors, links, and duplication."""
 import difflib
+import json
 from pathlib import Path
 import re
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -531,6 +534,21 @@ class DuplicationTests(DocTest):
             + '\n```\nUse the supplied requirements, constraints, approval, and relevant findings.\n```\n')
         self.assert_one_line(
             duplication_errors(docs), 'my-test/SKILL.md:', '_my-reviewer.md')
+
+
+class EvalTaskTests(unittest.TestCase):
+    def test_tasks_are_runnable(self):
+        evals = ROOT / 'tests' / 'evals'
+        tasks = json.loads((evals / 'tasks.json').read_text())
+        self.assertTrue(8 <= len(tasks) <= 10)
+        self.assertEqual(len({task['id'] for task in tasks}), len(tasks))
+        for task in tasks:
+            self.assertTrue(task['workdir'] == 'repo'
+                            or (evals / 'fixtures' / task['workdir']).is_dir(), task['id'])
+            self.assertTrue((ROOT / '.agents' / 'skills' / task['skill']).is_dir(), task['id'])
+        listed = subprocess.run([sys.executable, str(evals / 'run.py'), '--harness', 'claude',
+                                 '--dry-run'], capture_output=True, text=True, check=True)
+        self.assertEqual(len(listed.stdout.splitlines()), len(tasks))
 
 
 if __name__ == '__main__':
