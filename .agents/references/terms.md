@@ -64,6 +64,7 @@ them for its job. A finding starts with `file:line`.
 | `short piece`   | A piece whose brief sets a length of 1,000 words or less. It skips the outline. |
 | `long piece`    | A piece whose assembled draft is over 3,000 words. Only it gets a whole-document edit. |
 | `factual claim` | A sentence that states a number, date, name, quote, or event, or how an outside system behaves. Definitions, steps, and opinions in the brief are not claims. |
+| <a id="checker-batch"></a>`checker batch` | The most claims one `_my-checker` lane gets: 4. |
 
 ## Schemas
 

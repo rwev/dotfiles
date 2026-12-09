@@ -56,9 +56,12 @@ and [edit-pass](~/.agents/references/orchestration.md#edit-pass).
 6. Check: skip this step when the chunk has no `factual claim`. Otherwise
    break its text into one-sentence claims with pronouns filled in, and group
    them by cited source. A source is one cited file or one URL. Claims from
-   different lines of one file are one source. Dispatch one `_my-checker` lane
-   per source, all together. Resume `_my-drafter` once for the `Ungrounded`
-   claims, limited to evidence already returned.
+   different lines of one file are one source. Start one `_my-checker` lane
+   per source, all together. Split a source with more claims than a
+   [checker batch](~/.agents/references/terms.md#checker-batch) into lanes of
+   at most that size. Each claim keeps its own sentence and passage.
+   Resume `_my-drafter` once for the `Ungrounded` claims, limited to evidence
+   already returned.
 7. Whole-document edit: run this step only for a `long piece` with more than
    one chunk. Ask a fresh `_my-editor` to read the assembled text. A fix from
    this pass is a new chunk. Run steps 5 and 6 for it.
@@ -77,8 +80,10 @@ and [edit-pass](~/.agents/references/orchestration.md#edit-pass).
   outline when one exists, the path to the draft, and the source list. For a
   section chunk, name the section. See
   [`_my-editor`](~/.agents/agents/_my-editor.md).
-- `_my-checker`: one source and all its claims, each a sentence with the
-  passage it cites. Omit the piece and other sources' claims. See
+- `_my-checker`: one source, or one
+  [checker batch](~/.agents/references/terms.md#checker-batch) of it, and
+  its claims, each a sentence with the passage it cites. Omit the piece
+  and other sources' claims. See
   [`_my-checker`](~/.agents/agents/_my-checker.md).
 
 ## Rules
