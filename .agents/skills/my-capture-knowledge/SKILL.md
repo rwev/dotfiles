@@ -41,4 +41,4 @@ write it under an `.agents` path.
 4. Follow this repo's prose conventions: sparse bold/italics, bulleted lists
    over long paragraphs, sections/subsections, padded markdown tables where
    tables are used.
-5. Confirm the file path once written. Don't commit it — that's a separate ask.
+5. Confirm the file path once written.

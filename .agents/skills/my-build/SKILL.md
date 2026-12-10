@@ -36,7 +36,7 @@ for `NEEDS_CONTEXT`, `BLOCKED`, `DONE_WITH_CONCERNS`, and
    compact task list (`ID | goal | depends | owned paths | test seams`)
    from the plan, or from the explorer output.
 2. **Approve** — Show that task list and get go-ahead before product edits.
-   That go-ahead authorizes one commit for each completed task. Follow
+   Commit each completed task. Follow
    [my-commit](~/.agents/skills/my-commit/SKILL.md) and
    [task-commit](~/.agents/references/orchestration.md#task-commit).
    Do not ask again.

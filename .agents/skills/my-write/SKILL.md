@@ -41,7 +41,7 @@ and [edit-pass](~/.agents/references/orchestration.md#edit-pass).
    locator and a quote. Read their normal reports. Do not invent a merge.
 3. Skip this step for a `short piece`, unless the user asks for an outline.
    Otherwise ask a fresh `_my-drafter` for the outline alone. Show it and
-   wait. Outline approval is not commit approval.
+   wait.
 4. Ask a fresh `_my-drafter` to compose at the brief's path. Say that no
    outline exists when step 3 was skipped. Use one drafter for the whole
    piece, except when the genre is reference and the approved outline says
@@ -91,7 +91,6 @@ and [edit-pass](~/.agents/references/orchestration.md#edit-pass).
 - Keep `_my-reviewer` and `_my-implementer` off this loop.
 - Resume `_my-drafter` for each fix pass. Without resume, follow
   [no-resume](~/.agents/references/orchestration.md#no-resume).
-- Do not commit or open a pull request.
 - Omit this chat, search logs, a writer diary, the writer's reasoning,
   a preferred ending, and a hoped-for verdict from every lane.
 - Do not send the draft back to its writer for a verdict. Do not
