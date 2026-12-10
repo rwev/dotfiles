@@ -56,4 +56,5 @@ override these defaults.
 
 ## Verifying
 
+- At task start, assume the repo is in a good state. Do not run a baseline of tests, builds, or lints before you change code.
 - When you changed the tree, work is done when the change runs and its tests or checks pass. A task that did not change the tree is done when you report.
