@@ -27,8 +27,7 @@ Use these rules from `my-plan`, `my-build`, and related skills.
   finding exists, skip the fix pass.
 - <a id="completed"></a>A task is `completed` when its review pass and its
   fix pass are done and its `targeted tests` pass.
-- <a id="task-commit"></a>Only the `coordinator` commits, and only when
-  the skill that owns the loop authorizes commits. When a task is
+- <a id="task-commit"></a>Only the `coordinator` commits. When a task is
   `completed`, follow
   [my-commit](~/.agents/skills/my-commit/SKILL.md) for that task alone.
   Stage the fix pass's `Files:` if present, else the implementer's

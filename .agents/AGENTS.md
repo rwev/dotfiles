@@ -54,6 +54,12 @@ override these defaults.
 - Never commit secrets, tokens, or credentials.
 - Don't disable, skip, or weaken tests/checks to make something pass.
 
+## Git
+
+- Commit each completed unit of work at once, one atomic commit per unit. Follow `my-commit`. Do not ask.
+- Do not commit to the default branch. Create a feature branch first.
+- When the work is done, run `my-pr` to push the branch and open or update the PR. Do not ask.
+
 ## Verifying
 
 - At task start, assume the repo is in a good state. Do not run a baseline of tests, builds, or lints before you change code.

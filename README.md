@@ -374,10 +374,10 @@ start `my-plan`. `my-research` hands off its answer block in the conversation.
 `my-write` check required capabilities before work.
 They stop as unsupported when their required subagents or roles are absent.
 They do not replace independent review with self-review or sequential execution.
-An approved `my-build` task list authorizes one commit per `completed` task.
-The coordinator follows `my-commit` as soon as that task is `completed`.
-It does not wait for
-the other tasks, and it does not ask again. A later fix is a new task
+Agents commit each completed unit of work without asking, on a feature
+branch, and run `my-pr` when the work is done. In `my-build`, the coordinator
+follows `my-commit` as soon as a task is `completed`. It does not wait for
+the other tasks. A later fix is a new task
 and gets its own commit. At the end, `my-build` runs `my-pr`, which pushes
 and opens or updates the pull request. The gate is
 [task-commit](.agents/references/orchestration.md#task-commit).
