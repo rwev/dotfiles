@@ -157,7 +157,7 @@ render_shared_export() {
     [[ "$name" == "$REPO_ONLY_SKILL" ]] && continue
     printf -- '- `%s`: `%s/SKILL.md`' "$name" "$HOME/.agents/skills/$name"
     case "$name" in
-      my-build) printf ' — requires explorer, implementation, and review subagents with specialist roles.' ;;
+      my-build) printf ' — requires explorer, implementation, and review subagents with specialist roles, except for a small change.' ;;
       my-security) printf ' — requires an independent read-only security-reviewer role.' ;;
       my-review) printf ' — requires an independent read-only reviewer role.' ;;
       my-plan|my-research) printf ' — requires an independent read-only explorer role.' ;;

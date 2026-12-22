@@ -481,6 +481,15 @@ class BuildGateTests(DocTest):
         self.assertIn('Start a review when its task\'s writer stops', rules)
         self.assertIn('Do not paste the diff', rules)
 
+    def test_small_change_skips_the_loop_before_the_role_check(self):
+        build = (DOCS / 'skills/my-build/SKILL.md').read_text()
+        gate = build.index('orchestration.md#small-change')
+        self.assertLess(gate, build.index('Unsupported: my-build'))
+        rules = ' '.join(section(DOCS / 'references/orchestration.md', 'Small change').split())
+        for limit in ['every line holds', 'at most 30 lines in at most two files', 'public interface',
+                      'dispatches no subagent', 'no independent review', 'run the build loop']:
+            self.assertIn(limit, rules)
+
     def test_write_runs_each_pass_once_per_chunk(self):
         write = ' '.join((DOCS / 'skills/my-write/SKILL.md').read_text().split())
         rules = (DOCS / 'references/orchestration.md').read_text()
@@ -542,7 +551,7 @@ class EvalTaskTests(unittest.TestCase):
     def test_tasks_are_runnable(self):
         evals = ROOT / 'tests' / 'evals'
         tasks = json.loads((evals / 'tasks.json').read_text())
-        self.assertTrue(8 <= len(tasks) <= 10)
+        self.assertTrue(8 <= len(tasks) <= 12)
         self.assertEqual(len({task['id'] for task in tasks}), len(tasks))
         for task in tasks:
             self.assertTrue(task['workdir'] == 'repo'

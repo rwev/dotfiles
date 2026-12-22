@@ -13,6 +13,9 @@ override these defaults.
 - As the coordinator, stop as unsupported when a required role or subagent
   is missing.
 - Do not replace independent review with self-review.
+- One exception: a `small change` in `my-build` needs no subagent or review.
+  [Small change](~/.agents/references/orchestration.md#small-change) sets the
+  limit.
 - Use the exact role, status, verdict, and severity tokens in
   `~/.agents/references/terms.md`.
 

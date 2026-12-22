@@ -375,6 +375,13 @@ start `my-plan`. `my-research` hands off its answer block in the conversation.
 `my-write` check required capabilities before work.
 They stop as unsupported when their required subagents or roles are absent.
 They do not replace independent review with self-review or sequential execution.
+
+`my-build` has one exception. A small change skips the explorer, implementer,
+and reviewer. It is at most 30 changed lines in two files, has no open
+decision, stays away from risky areas, and has a check that proves it. The
+final report and the pull request say that nobody reviewed it. The full list
+is in [Small change](.agents/references/orchestration.md#small-change).
+
 Agents commit each completed unit of work without asking, on a feature
 branch, and run `my-pr` when the work is done. In `my-build`, the coordinator
 follows `my-commit` as soon as a task is `completed`. It does not wait for
@@ -487,7 +494,7 @@ Check native discovery after installation:
 - Copilot: inspect `/instructions`, `copilot skill list`, and custom agents.
 - Grok: run `grok inspect --json` to inspect instructions, skills, and agents.
 
-The suite is 97 tests. When `grok` is on `PATH`, native discovery checks the
+The suite is 107 tests. When `grok` is on `PATH`, native discovery checks the
 nine specialist definitions and the fifteen installed skills in isolated
 homes. It sends no model requests. `my-ai-toolkit` stays undiscovered. Active
 instructions contain one rules body and one persona when the Claude adapter
@@ -503,7 +510,7 @@ suite does not launch OpenCode or Copilot.
 
 ### Evals
 
-`tests/evals/` holds ten fixed tasks across the skills. `run.py` runs them
+`tests/evals/` holds eleven fixed tasks across the skills. `run.py` runs them
 headless on one harness, each in a throwaway copy of a fixture or a clone of
 this repo. It appends one JSON line per task: wall time, turns, cost and
 token usage when the harness reports them, subagent lane count, and an
@@ -511,8 +518,9 @@ optional check result. The unittest suite does not run them.
 
 `security-calc` and `review-median` each hold a planted problem: an unsafe
 `eval`, and a `median` that does not sort. The check passes only when the
-report cites the planted lines and does not approve the code. `run.py` exits
-with status 1 when any check fails.
+report cites the planted lines and does not approve the code. `build-small`
+passes only when the fix works, is committed, and used no subagent. `run.py`
+exits with status 1 when any check fails.
 
 Install the agents first, then:
 

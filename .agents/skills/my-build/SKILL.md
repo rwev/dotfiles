@@ -5,12 +5,16 @@ description: >-
   invoke whenever the user wants a non-trivial task actually implemented
   end-to-end, not just planned (e.g. "build X", "implement X", "let's
   get this done"). SKIP for read-only planning — use my-plan instead.
-compatibility: Requires native subagents and _my-explorer, _my-implementer, and _my-reviewer roles.
+compatibility: Requires native subagents and _my-explorer, _my-implementer, and _my-reviewer roles, except for a small change.
 ---
 
 Task: the thing the user just asked to have built.
 
-Before building, check native subagents and `_my-explorer`,
+First decide if the task is a
+[small change](~/.agents/references/orchestration.md#small-change). If it is,
+follow that section and skip the rest of this file.
+
+Before the build loop, check native subagents and `_my-explorer`,
 `_my-implementer`, and `_my-reviewer`. If any are missing,
 report `Unsupported: my-build requires native subagents and its explorer,
 implementer, and reviewer roles` and stop. Do not replace
@@ -52,8 +56,8 @@ for `NEEDS_CONTEXT`, `BLOCKED`, `DONE_WITH_CONCERNS`, and
    [tests-reuse](~/.agents/references/orchestration.md#tests-reuse). That
    result goes in the review brief.
 6. **Review** — As soon as a task is frozen, dispatch a fresh
-   `_my-reviewer` once for its diff. Do not wait for other tasks. Always
-   review, even small tasks. Then follow
+   `_my-reviewer` once for its diff. Do not wait for other tasks. Review
+   every task in this loop. Then follow
    [review-pass](~/.agents/references/orchestration.md#review-pass).
 7. **Commit** — Follow
    [task-commit](~/.agents/references/orchestration.md#task-commit)

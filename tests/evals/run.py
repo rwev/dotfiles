@@ -123,6 +123,8 @@ def run_task(task, args):
             checks.append(run_group(task['check'], cwd, args.timeout, shell=True)[1] == 0)
         if expect:
             checks.append(report_finds(report, expect['file'], planted, expect['verdicts']))
+        if 'max_lanes' in task:
+            checks.append(lanes <= task['max_lanes'])
         return {
             'id': task['id'], 'skill': task['skill'], 'harness': args.harness,
             'exit': exit_code, 'wall_s': wall, 'turns': final.get('num_turns'),
