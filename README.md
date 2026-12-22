@@ -69,7 +69,8 @@ A module does not install another module.
 - `--zshrc` does not install packages, change the login shell, or clone antidote.
 - `--git` does not install the git binary.
 - `--agents` does not install jq.
-- jq must be on `PATH` for the agents module. A dry run does not install it.
+- jq must be on `PATH` for the agents module. A dry run without jq prints a
+  warning and still previews every module.
 
 Duplicate flags are accepted. An unknown argument fails.
 The installer prints `Unknown argument:`.
@@ -374,6 +375,13 @@ start `my-plan`. `my-research` hands off its answer block in the conversation.
 `my-write` check required capabilities before work.
 They stop as unsupported when their required subagents or roles are absent.
 They do not replace independent review with self-review or sequential execution.
+
+`my-build` has one exception. A small change skips the explorer, implementer,
+and reviewer. It is at most 30 changed lines in two files, has no open
+decision, stays away from risky areas, and has a check that proves it. The
+final report and the pull request say that nobody reviewed it. The full list
+is in [Small change](.agents/references/orchestration.md#small-change).
+
 Agents commit each completed unit of work without asking, on a feature
 branch, and run `my-pr` when the work is done. In `my-build`, the coordinator
 follows `my-commit` as soon as a task is `completed`. It does not wait for
@@ -393,7 +401,19 @@ is already set stays, including an old default.
 
 Claude and OpenCode JSON settings are deep-merged with machine-local files.
 Local keys win; local arrays replace default arrays. Existing real settings
-are captured on first installation. Edit
+are captured on first installation. A local deny list that leaves out a
+tracked Claude deny rule gets a warning.
+
+An app can also write to its settings file, for example when you change the
+model or turn on a plugin. The installer keeps a copy of the last file it
+wrote (`settings.generated.json`, `opencode.generated.json`). On the next run
+it compares the two and moves each change into the machine-local file. If you
+changed the same key in both places, the machine-local file wins. If you
+removed a tracked default in the app, the default returns and the installer
+names it. The first run after this feature has no copy to compare. It names
+each value it replaces, and the old file stays as a `.bak`.
+
+To change a setting by hand, edit
 `$CLAUDE_CONFIG_DIR/settings.local.json` (default
 `~/.claude/settings.local.json`) or
 `$XDG_CONFIG_HOME/opencode/opencode.local.json` (default
@@ -474,7 +494,7 @@ Check native discovery after installation:
 - Copilot: inspect `/instructions`, `copilot skill list`, and custom agents.
 - Grok: run `grok inspect --json` to inspect instructions, skills, and agents.
 
-The suite is 97 tests. When `grok` is on `PATH`, native discovery checks the
+The suite is 107 tests. When `grok` is on `PATH`, native discovery checks the
 nine specialist definitions and the fifteen installed skills in isolated
 homes. It sends no model requests. `my-ai-toolkit` stays undiscovered. Active
 instructions contain one rules body and one persona when the Claude adapter
@@ -490,12 +510,19 @@ suite does not launch OpenCode or Copilot.
 
 ### Evals
 
-`tests/evals/` holds ten fixed tasks across the skills. `run.py` runs them
+`tests/evals/` holds eleven fixed tasks across the skills. `run.py` runs them
 headless on one harness, each in a throwaway copy of a fixture or a clone of
 this repo. It appends one JSON line per task: wall time, turns, cost and
 token usage when the harness reports them, subagent lane count, and an
-optional check result. The unittest suite does not run them. Install the
-agents first, then:
+optional check result. The unittest suite does not run them.
+
+`security-calc` and `review-median` each hold a planted problem: an unsafe
+`eval`, and a `median` that does not sort. The check passes only when the
+report cites the planted lines and does not approve the code. `build-small`
+passes only when the fix works, is committed, and used no subagent. `run.py`
+exits with status 1 when any check fails.
+
+Install the agents first, then:
 
 ```bash
 python3 tests/evals/run.py --harness claude --out evals.jsonl

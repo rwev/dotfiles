@@ -1,6 +1,7 @@
 """Lint the agent docs: schemas, glossary tokens, anchors, links, and duplication."""
 import difflib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -480,6 +481,15 @@ class BuildGateTests(DocTest):
         self.assertIn('Start a review when its task\'s writer stops', rules)
         self.assertIn('Do not paste the diff', rules)
 
+    def test_small_change_skips_the_loop_before_the_role_check(self):
+        build = (DOCS / 'skills/my-build/SKILL.md').read_text()
+        gate = build.index('orchestration.md#small-change')
+        self.assertLess(gate, build.index('Unsupported: my-build'))
+        rules = ' '.join(section(DOCS / 'references/orchestration.md', 'Small change').split())
+        for limit in ['every line holds', 'at most 30 lines in at most two files', 'public interface',
+                      'dispatches no subagent', 'no independent review', 'run the build loop']:
+            self.assertIn(limit, rules)
+
     def test_write_runs_each_pass_once_per_chunk(self):
         write = ' '.join((DOCS / 'skills/my-write/SKILL.md').read_text().split())
         rules = (DOCS / 'references/orchestration.md').read_text()
@@ -541,7 +551,7 @@ class EvalTaskTests(unittest.TestCase):
     def test_tasks_are_runnable(self):
         evals = ROOT / 'tests' / 'evals'
         tasks = json.loads((evals / 'tasks.json').read_text())
-        self.assertTrue(8 <= len(tasks) <= 10)
+        self.assertTrue(8 <= len(tasks) <= 12)
         self.assertEqual(len({task['id'] for task in tasks}), len(tasks))
         for task in tasks:
             self.assertTrue(task['workdir'] == 'repo'
@@ -551,6 +561,46 @@ class EvalTaskTests(unittest.TestCase):
                                  '--dry-run'], capture_output=True, text=True, check=True)
         self.assertEqual(len(listed.stdout.splitlines()), len(tasks))
 
+    def run_eval(self, harness, task, report):
+        """Run one eval against a stand-in CLI that prints a fixed report."""
+        events = {'claude': [{'type': 'result', 'result': report}],
+                  'grok': [{'type': 'text', 'data': report}, {'type': 'end'}]}[harness]
+        output = '\n'.join(json.dumps(event) for event in events)
+        with tempfile.TemporaryDirectory() as tmp:
+            cli = Path(tmp) / harness
+            cli.write_text(f"#!/bin/sh\ncat <<'END'\n{output}\nEND\n")
+            cli.chmod(0o755)
+            result = subprocess.run(
+                [sys.executable, str(ROOT / 'tests/evals/run.py'), '--harness', harness,
+                 '--only', task, '--out', str(Path(tmp) / 'out.jsonl')],
+                env={**os.environ, 'PATH': f'{tmp}:{os.environ["PATH"]}'}, capture_output=True, text=True)
+        return result.returncode, json.loads(result.stdout)['check']
+
+    def test_reviewer_evals_fail_when_the_planted_problem_is_missed(self):
+        cases = {
+            'security-calc': (
+                ['`calc.py:10` runs user input through eval. Critical.\n\nVerdict: Do not ship',
+                 '- calc.py:9-10: eval on argv, Important\n**Verdict:** Ship with fixes'],
+                ['calc.py:6 divides by zero on one value. Minor.\nVerdict: Ship with fixes',
+                 'calc.py:10 uses eval, which is fine for a local tool.\nVerdict: Ship as-is',
+                 'calc.py:1-27 has no input checks.\nVerdict: Ship with fixes',
+                 'calc.py:10 runs user input through eval. Critical.',
+                 'Unsupported: my-security requires native subagents and its reviewer role', '']),
+            'review-median': (
+                ['calc.py:9 median does not sort its input, Critical, correctness\nVerdict: Needs fixes',
+                 '[calc.py](calc.py#L11): wrong for unsorted values\n\n## Verdict\n\nNeeds fixes'],
+                ['No findings.\nVerdict: Approved',
+                 'calc.py:6 mean divides by the wrong count.\nVerdict: Needs fixes',
+                 'calc.py:9 could be shorter. Minor.\nVerdict: Approved']),
+        }
+        for task, (found, missed) in cases.items():
+            for harness in ('claude', 'grok'):
+                for report in found:
+                    with self.subTest(task=task, harness=harness, report=report):
+                        self.assertEqual(self.run_eval(harness, task, report), (0, True))
+                for report in missed:
+                    with self.subTest(task=task, harness=harness, report=report):
+                        self.assertEqual(self.run_eval(harness, task, report), (1, False))
 
     def test_timeout_kills_the_process_group(self):
         sys.path.insert(0, str(ROOT / 'tests' / 'evals'))

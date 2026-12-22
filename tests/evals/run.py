@@ -15,6 +15,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 LANE_TOOL = r'(?i)^(task|agent|(spawn_)?sub_?agent|spawn_?agent)$'
+VERDICT = re.compile(r'(?i)verdict[^a-z]*(?:is[^a-z]+)?(ship as-is|ship with fixes|do not ship|'
+                     r'approved|needs fixes|needs context)')
+MAX_CITED_LINES = 10
 
 
 def command(harness, prompt_file, extra):
@@ -26,7 +29,7 @@ def command(harness, prompt_file, extra):
             '--always-approve', *extra]
 
 
-def workdir(kind, root):
+def workdir(kind, root, patch=None):
     dest = root / 'work'
     if kind == 'repo':
         subprocess.run(['git', 'clone', '-q', '--no-hardlinks', str(REPO), str(dest)], check=True)
@@ -36,11 +39,38 @@ def workdir(kind, root):
                      ['-c', 'user.name=eval', '-c', 'user.email=eval@example.com',
                       'commit', '-q', '-m', 'fixture']):
             subprocess.run(['git', *args], cwd=dest, check=True)
+    if patch:
+        subprocess.run(['git', 'apply', str(HERE / 'fixtures' / patch)], cwd=dest, check=True)
     return dest
 
 
+def block_lines(path, start):
+    """Line numbers of the block that begins with start and ends at a blank line."""
+    lines = path.read_text().splitlines()
+    first = next(i for i, line in enumerate(lines, 1) if line.startswith(start))
+    last = first
+    while last < len(lines) and lines[last].strip():
+        last += 1
+    return range(first, last + 1)
+
+
+def report_finds(report, file, planted, verdicts):
+    """True when the report cites the planted lines and its last verdict is in verdicts."""
+    found = VERDICT.findall(report)
+    if not found or found[-1].lower() not in [verdict.lower() for verdict in verdicts]:
+        return False
+    cited = re.finditer(rf'{re.escape(file)}[`"\]]*(?::|#L|,? lines? )(\d+)(?:\s*[-\u2013]\s*L?(\d+))?',
+                        report)
+    for match in cited:
+        first, last = int(match[1]), int(match[2] or match[1])
+        if last - first < MAX_CITED_LINES and first <= planted[-1] and last >= planted[0]:
+            return True
+    return False
+
+
 def parse(lines, lane_tool):
-    lanes, final = 0, {}
+    """Return the lane count, the final event, and the report text."""
+    lanes, final, text = 0, {}, []
     for line in lines:
         try:
             event = json.loads(line)
@@ -48,13 +78,15 @@ def parse(lines, lane_tool):
             continue
         if event.get('type') == 'tool_call' and re.match(lane_tool, event.get('toolName', '')):
             lanes += 1
+        if event.get('type') == 'text':
+            text.append(event.get('data') or '')
         for item in (event.get('message') or {}).get('content') or []:
             if isinstance(item, dict) and item.get('type') == 'tool_use' \
                     and re.match(lane_tool, item.get('name', '')):
                 lanes += 1
         if event.get('type') in ('result', 'end', 'error'):
             final = event
-    return lanes, final
+    return lanes, final, final.get('result') or ''.join(text)
 
 
 def run_group(cmd, cwd, timeout, **kwargs):
@@ -73,7 +105,9 @@ def run_group(cmd, cwd, timeout, **kwargs):
 def run_task(task, args):
     with tempfile.TemporaryDirectory(prefix=f"eval-{task['id']}-") as tmp:
         root = Path(tmp)
-        cwd = workdir(task['workdir'], root)
+        cwd = workdir(task['workdir'], root, task.get('patch'))
+        expect = task.get('expect')
+        planted = expect and block_lines(cwd / expect['file'], expect['block'])
         prompt_file = root / 'prompt.md'
         prompt_file.write_text(task['prompt'])
         start = time.monotonic()
@@ -83,15 +117,19 @@ def run_task(task, args):
         if args.raw_dir:
             Path(args.raw_dir).mkdir(parents=True, exist_ok=True)
             (Path(args.raw_dir) / f"{task['id']}.jsonl").write_text(stdout)
-        lanes, final = parse(stdout.splitlines(), args.lane_tool)
-        check = None
+        lanes, final, report = parse(stdout.splitlines(), args.lane_tool)
+        checks = []
         if task.get('check'):
-            check = run_group(task['check'], cwd, args.timeout, shell=True)[1] == 0
+            checks.append(run_group(task['check'], cwd, args.timeout, shell=True)[1] == 0)
+        if expect:
+            checks.append(report_finds(report, expect['file'], planted, expect['verdicts']))
+        if 'max_lanes' in task:
+            checks.append(lanes <= task['max_lanes'])
         return {
             'id': task['id'], 'skill': task['skill'], 'harness': args.harness,
             'exit': exit_code, 'wall_s': wall, 'turns': final.get('num_turns'),
             'cost_usd': final.get('total_cost_usd'), 'usage': final.get('usage'),
-            'lanes': lanes, 'check': check,
+            'lanes': lanes, 'check': all(checks) if checks else None,
         }
 
 
@@ -110,6 +148,7 @@ def main():
     tasks = json.loads((HERE / 'tasks.json').read_text())
     if args.only:
         tasks = [task for task in tasks if task['id'] in args.only]
+    failed = []
     for task in tasks:
         if args.dry_run:
             print(task['id'], task['skill'], task['workdir'])
@@ -118,7 +157,11 @@ def main():
         with open(args.out, 'a') as out:
             out.write(json.dumps(row) + '\n')
         print(json.dumps(row), flush=True)
-    return 0
+        if row['check'] is False:
+            failed.append(task['id'])
+    if failed:
+        print('Failed checks: ' + ', '.join(failed), file=sys.stderr)
+    return 1 if failed else 0
 
 
 if __name__ == '__main__':

@@ -2,6 +2,37 @@
 
 Use these rules from `my-plan`, `my-build`, and related skills.
 
+## Small change
+
+A `small change` skips the build loop. A task is one only when every line
+holds:
+
+- The target is known, and no decision is open.
+- It changes at most 30 lines in at most two files. Tests do not count.
+- It does not touch a public interface, stored data or its format, auth,
+  permissions, secrets, dependencies, CI, deploy config, or concurrency.
+- A check can show that it works: a test that covers the changed behavior, or
+  a command for docs and config.
+- The user did not ask for a plan, a review, or the full loop.
+
+When you are not sure that a line holds, it does not. Do not split a larger
+task to make it fit.
+
+For a `small change`, the `coordinator` does the work and dispatches no
+subagent:
+
+1. Follow [tests-pass](#tests-pass). When behavior changes, write or update
+   the test first and see it fail.
+2. Make the change. Run that check, then the full suite once.
+3. Commit with [my-commit](~/.agents/skills/my-commit/SKILL.md), then run
+   [my-pr](~/.agents/skills/my-pr/SKILL.md).
+4. Say "Small change: no independent review" in the final report and the pull
+   request body.
+
+Leave this path when a line stops holding, or when the check or the full
+suite still fails after one fix. Then run the build loop from its first step,
+and pass on what you changed so far.
+
 ## Build loop detail
 
 - Before dispatch: confirm branch and note a dirty tree.

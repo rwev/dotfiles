@@ -55,6 +55,7 @@ them for its job. A finding starts with `file:line`.
 | Token             | Meaning                                                              |
 | ----------------- | -------------------------------------------------------------------- |
 | `targeted tests`  | Tests at the plan's test seams plus tests covering the task's owned paths. |
+| `small change`    | A task that `my-build` does without subagents. See [small change](~/.agents/references/orchestration.md#small-change). |
 | `completed`       | A task whose review pass and fix pass are done and whose `targeted tests` pass. See [completed](~/.agents/references/orchestration.md#completed). |
 
 ## Document terms

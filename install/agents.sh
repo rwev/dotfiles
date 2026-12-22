@@ -157,7 +157,7 @@ render_shared_export() {
     [[ "$name" == "$REPO_ONLY_SKILL" ]] && continue
     printf -- '- `%s`: `%s/SKILL.md`' "$name" "$HOME/.agents/skills/$name"
     case "$name" in
-      my-build) printf ' — requires explorer, implementation, and review subagents with specialist roles.' ;;
+      my-build) printf ' — requires explorer, implementation, and review subagents with specialist roles, except for a small change.' ;;
       my-security) printf ' — requires an independent read-only security-reviewer role.' ;;
       my-review) printf ' — requires an independent read-only reviewer role.' ;;
       my-plan|my-research) printf ' — requires an independent read-only explorer role.' ;;
@@ -273,7 +273,10 @@ summarize_harnesses() {
 
 install_agents() {
   local tool
-  command -v jq &>/dev/null || { error "jq is required for agent installation"; return 1; }
+  if ! command -v jq &>/dev/null; then
+    $DRY_RUN || { error "jq is required for agent installation"; return 1; }
+    warn "jq is missing. A real run needs it for the agents module; --packages installs it."
+  fi
   install_shared_agents
   for tool in "${SELECTED_TOOLS[@]}"; do
     case "$tool" in
