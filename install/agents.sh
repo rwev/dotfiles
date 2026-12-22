@@ -273,7 +273,10 @@ summarize_harnesses() {
 
 install_agents() {
   local tool
-  command -v jq &>/dev/null || { error "jq is required for agent installation"; return 1; }
+  if ! command -v jq &>/dev/null; then
+    $DRY_RUN || { error "jq is required for agent installation"; return 1; }
+    warn "jq is missing. A real run needs it for the agents module; --packages installs it."
+  fi
   install_shared_agents
   for tool in "${SELECTED_TOOLS[@]}"; do
     case "$tool" in

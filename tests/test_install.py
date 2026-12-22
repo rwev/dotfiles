@@ -1024,6 +1024,30 @@ class InstallerTests(unittest.TestCase):
         self.assertIn('Dry run complete.', result.stdout)
         self.assertEqual(self.snapshot(), {})
 
+    def test_preview_without_jq(self):
+        commands = Path(self.tmp.name) / 'commands'
+        commands.mkdir()
+        for name in ['apt-get', 'awk', 'basename', 'cat', 'dirname', 'grep', 'readlink']:
+            (commands / name).symlink_to('/usr/bin/true' if name == 'apt-get' else shutil.which(name))
+        self.env['PATH'] = str(commands)
+        self.env['SHELL'] = '/bin/bash'
+        for grok_home in (None, str(self.home / 'custom grok')):
+            with self.subTest(grok_home=grok_home):
+                if grok_home:
+                    self.env['GROK_HOME'] = grok_home
+                result = subprocess.run(['/bin/bash', str(self.root / 'install.sh')],
+                                        env=self.env, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn('jq is missing', result.stdout)
+                self.assertIn('Installing antidote plugin manager', result.stdout)
+                self.assertIn('Nothing changed.', result.stdout)
+                self.assertEqual(self.snapshot(), {})
+        result = subprocess.run(['/bin/bash', str(self.root / 'install.sh'), '--agents-only'],
+                                env=self.env, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('jq is required', result.stderr)
+        self.assertEqual(self.snapshot(), {})
+
     def test_optional_homebrew_failures_warn(self):
         commands = Path(self.tmp.name) / 'commands'
         commands.mkdir()

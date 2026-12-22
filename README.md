@@ -69,7 +69,8 @@ A module does not install another module.
 - `--zshrc` does not install packages, change the login shell, or clone antidote.
 - `--git` does not install the git binary.
 - `--agents` does not install jq.
-- jq must be on `PATH` for the agents module. A dry run does not install it.
+- jq must be on `PATH` for the agents module. A dry run without jq prints a
+  warning and still previews every module.
 
 Duplicate flags are accepted. An unknown argument fails.
 The installer prints `Unknown argument:`.
