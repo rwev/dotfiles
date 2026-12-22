@@ -17,7 +17,9 @@
       "Read(./**/*.key)",
       "Read(./**/id_rsa)",
       "Read(./**/id_ed25519)",
-      "Read(./**/credentials.json)"
+      "Read(./**/credentials.json)",
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/**)"
     ],
     "ask": [
       "Bash(git push *--force*)",

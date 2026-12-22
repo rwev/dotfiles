@@ -376,6 +376,12 @@ class InstallerTests(unittest.TestCase):
         for bare in ('git push -f', 'git reset --hard', 'rm -rf', 'rm -fr'):
             self.assertIn(bare, ASK_COMMANDS)
 
+    def test_claude_denies_reading_keys_in_the_home_folder(self):
+        self.install('--tools=claude')
+        settings = json.loads((self.home / '.claude/settings.json').read_text())
+        for rule in ['Read(~/.ssh/**)', 'Read(~/.aws/**)']:
+            self.assertIn(rule, settings['permissions']['deny'])
+
     def test_grok_multiline_deny_insertion(self):
         grok = self.home / '.grok'
         grok.mkdir()
