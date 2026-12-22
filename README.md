@@ -394,7 +394,19 @@ is already set stays, including an old default.
 
 Claude and OpenCode JSON settings are deep-merged with machine-local files.
 Local keys win; local arrays replace default arrays. Existing real settings
-are captured on first installation. Edit
+are captured on first installation. A local deny list that leaves out a
+tracked Claude deny rule gets a warning.
+
+An app can also write to its settings file, for example when you change the
+model or turn on a plugin. The installer keeps a copy of the last file it
+wrote (`settings.generated.json`, `opencode.generated.json`). On the next run
+it compares the two and moves each change into the machine-local file. If you
+changed the same key in both places, the machine-local file wins. If you
+removed a tracked default in the app, the default returns and the installer
+names it. The first run after this feature has no copy to compare. It names
+each value it replaces, and the old file stays as a `.bak`.
+
+To change a setting by hand, edit
 `$CLAUDE_CONFIG_DIR/settings.local.json` (default
 `~/.claude/settings.local.json`) or
 `$XDG_CONFIG_HOME/opencode/opencode.local.json` (default

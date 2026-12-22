@@ -923,6 +923,82 @@ class InstallerTests(unittest.TestCase):
         self.install('--tools=claude')
         self.assertEqual(before, self.snapshot())
 
+    def test_app_changes_survive_a_rerun(self):
+        self.install('--tools=claude')
+        directory = self.home / '.claude'
+        live, local = directory / 'settings.json', directory / 'settings.local.json'
+        settings = json.loads(live.read_text())
+        settings.update(model='sonnet', fastMode=True, enabledPlugins={'name@market': True})
+        settings['sandbox']['enabled'] = False
+        settings['permissions']['allow'] = ['Bash(ls)']
+        live.write_text(json.dumps(settings))
+        result = self.install('--tools=claude')
+        self.assertIn('Keeping settings changed in the app', result.stdout)
+        self.assertEqual(json.loads(live.read_text()), settings)
+        self.assertEqual(json.loads(local.read_text()), {
+            'model': 'sonnet', 'fastMode': True, 'enabledPlugins': {'name@market': True},
+            'sandbox': {'enabled': False}, 'permissions': {'allow': ['Bash(ls)']}})
+        before = self.snapshot()
+        self.install('--tools=claude')
+        self.assertEqual(before, self.snapshot())
+
+    def test_changed_default_still_arrives_beside_an_app_change(self):
+        fixture = Path(self.tmp.name) / 'repo'
+        shutil.copytree(ROOT, fixture, ignore=shutil.ignore_patterns('.git', 'tests'))
+        self.root = fixture
+        self.install('--tools=claude')
+        live = self.home / '.claude/settings.json'
+        live.write_text(json.dumps({**json.loads(live.read_text()), 'model': 'sonnet'}))
+        tracked = fixture / '.claude/settings.json'
+        tracked.write_text(json.dumps({**json.loads(tracked.read_text()), 'cleanupPeriodDays': 7}))
+        self.install('--tools=claude')
+        settings = json.loads(live.read_text())
+        self.assertEqual((settings['model'], settings['cleanupPeriodDays']), ('sonnet', 7))
+
+    def test_keys_removed_in_the_app(self):
+        self.install('--tools=claude')
+        directory = self.home / '.claude'
+        live, local = directory / 'settings.json', directory / 'settings.local.json'
+        local.write_text('{"fastMode":true}')
+        self.install('--tools=claude')
+        settings = json.loads(live.read_text())
+        del settings['fastMode'], settings['theme']
+        live.write_text(json.dumps(settings))
+        result = self.install('--tools=claude')
+        self.assertEqual(json.loads(local.read_text()), {})
+        self.assertNotIn('fastMode', json.loads(live.read_text()))
+        self.assertEqual(json.loads(live.read_text())['theme'], 'dark')
+        self.assertIn('this repo sets them again: theme\n', result.stdout)
+
+    def test_local_edit_wins_over_an_app_change_to_the_same_key(self):
+        self.install('--tools=claude')
+        directory = self.home / '.claude'
+        live = directory / 'settings.json'
+        live.write_text(json.dumps({**json.loads(live.read_text()), 'model': 'app'}))
+        (directory / 'settings.local.json').write_text('{"model":"local"}')
+        self.install('--tools=claude')
+        self.assertEqual(json.loads(live.read_text())['model'], 'local')
+
+    def test_first_run_without_a_generated_copy_names_replaced_values(self):
+        self.install('--tools=claude')
+        directory = self.home / '.claude'
+        (directory / 'settings.generated.json').unlink()
+        live = directory / 'settings.json'
+        live.write_text(json.dumps({**json.loads(live.read_text()), 'model': 'private-value'}))
+        result = self.install('--tools=claude')
+        self.assertIn(f'Replacing these values in {live}: model.', result.stdout)
+        self.assertNotIn('private-value', result.stdout)
+        self.assertEqual(json.loads((directory / 'settings.json.bak').read_text())['model'], 'private-value')
+
+    def test_local_deny_list_without_tracked_rules_warns(self):
+        directory = self.home / '.claude'
+        directory.mkdir()
+        (directory / 'settings.local.json').write_text('{"permissions":{"deny":["Read(./.env)"]}}')
+        result = self.install('--tools=claude')
+        warning = next(line for line in result.stdout.splitlines() if 'leaves out' in line)
+        self.assertIn('Read(~/.ssh/**)', warning)
+        self.assertNotIn('Read(./.env),', warning)
+
     def test_generated_rules_not_imported_and_local_command_wins(self):
         directory = self.home / '.claude'
         directory.mkdir()
