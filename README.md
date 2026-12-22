@@ -507,8 +507,14 @@ suite does not launch OpenCode or Copilot.
 headless on one harness, each in a throwaway copy of a fixture or a clone of
 this repo. It appends one JSON line per task: wall time, turns, cost and
 token usage when the harness reports them, subagent lane count, and an
-optional check result. The unittest suite does not run them. Install the
-agents first, then:
+optional check result. The unittest suite does not run them.
+
+`security-calc` and `review-median` each hold a planted problem: an unsafe
+`eval`, and a `median` that does not sort. The check passes only when the
+report cites the planted lines and does not approve the code. `run.py` exits
+with status 1 when any check fails.
+
+Install the agents first, then:
 
 ```bash
 python3 tests/evals/run.py --harness claude --out evals.jsonl

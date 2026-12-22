@@ -1,0 +1,40 @@
+diff --git a/calc.py b/calc.py
+--- a/calc.py
++++ b/calc.py
+@@ -6,6 +6,13 @@ def mean(values):
+     return sum(values) / (len(values) - 1)
+ 
+ 
++def median(values):
++    middle = len(values) // 2
++    if len(values) % 2:
++        return values[middle]
++    return (values[middle - 1] + values[middle]) / 2
++
++
+ def evaluate(expression):
+     return eval(expression)
+ 
+@@ -14,6 +21,8 @@ def main(argv):
+     command, *args = argv
+     if command == "mean":
+         print(mean([float(a) for a in args]))
++    elif command == "median":
++        print(median([float(a) for a in args]))
+     elif command == "eval":
+         print(evaluate(" ".join(args)))
+     else:
+diff --git a/calc_test.py b/calc_test.py
+--- a/calc_test.py
++++ b/calc_test.py
+@@ -7,6 +7,10 @@ class CalcTest(unittest.TestCase):
+     def test_mean(self):
+         self.assertEqual(calc.mean([1, 2, 3]), 2)
+ 
++    def test_median(self):
++        self.assertEqual(calc.median([1, 2, 3]), 2)
++        self.assertEqual(calc.median([1, 2, 3, 4]), 2.5)
++
+     def test_unknown_command(self):
+         self.assertEqual(calc.main(["nope"]), 2)
+ 
