@@ -67,3 +67,12 @@ override these defaults.
 
 - At task start, assume the repo is in a good state. Do not run a baseline of tests, builds, or lints before you change code.
 - When you changed the tree, work is done when the change runs and its tests or checks pass. A task that did not change the tree is done when you report.
+
+## Processes
+
+- Before you start a heavy job, check free memory and what already runs. Run one
+  heavy job at a time, across subagents and sessions.
+- Set a time limit for each job. Ask before you run a job in a repeat loop.
+- When you are done, stop each process that you started, including daemons and
+  watchers. Confirm that it is gone.
+- Do not stop a process that you did not start, unless the user asks.
