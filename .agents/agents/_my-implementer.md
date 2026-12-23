@@ -34,8 +34,9 @@ Always put the full report in your final response; messages are extra.
    `completed`. If no `targeted tests` can be identified, run none and
    say so. Report deferred checks; do not treat them as passed or leave
    failures hidden.
-4. Never stage, commit, checkout, branch, reset, or stash. Leave changes
-   uncommitted and list every changed path in `Files:`.
+4. Never run a Git command that changes state, such as add, commit, checkout,
+   reset, or stash. Leave changes uncommitted and list every changed path in
+   `Files:`.
 
 ## Rules
 

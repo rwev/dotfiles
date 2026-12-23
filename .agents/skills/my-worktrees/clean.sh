@@ -26,6 +26,7 @@ only_here() {
   done < <(git -C "$1" status --porcelain --ignored | sed -n 's/^!! //p')
 }
 
+# GitHub finds a pull request by the branch that the worktree pushed.
 is_merged() {
   local heads
   heads="$(gh pr list --state merged --head "$1" --json headRefOid --jq '.[].headRefOid' < /dev/null)" ||
@@ -34,17 +35,14 @@ is_merged() {
 }
 
 clean() {
-  local path="$1" head="$2" branch="$3" locked="$4" keep="" file own
-  own="worktree-$(basename "$path")"
+  local path="$1" head="$2" branch="$3" locked="$4" keep="" file
   if [[ ! -d "$path" ]]; then
     keep="folder is missing, run git worktree prune"
   elif [[ "$path" == "$here" ]]; then
     keep="this session runs here"
   elif [[ -n "$(git -C "$path" status --porcelain)" ]]; then
     keep="uncommitted files"
-  elif [[ -z "$branch" ]]; then
-    keep="no branch"
-  elif ! is_merged "$branch" "$head"; then
+  elif [[ -z "$branch" ]] || ! is_merged "$branch" "$head"; then
     keep="no merged pull request for its last commit"
   else
     file="$(only_here "$path")"
@@ -55,21 +53,17 @@ clean() {
     fi
   fi
   if [[ -n "$keep" ]]; then
-    printf 'kept          %s [%s]: %s\n' "$path" "${branch:-detached}" "$keep"
+    printf 'kept          %s: %s\n' "$path" "$keep"
     return
   fi
   if $dry_run; then
-    printf 'would remove  %s [%s]\n' "$path" "$branch"
+    printf 'would remove  %s\n' "$path"
     return
   fi
   if $locked; then git worktree unlock "$path"; fi
   git worktree remove "$path"
   git branch --quiet -D "$branch"
-  # Claude starts each worktree on a branch of its own, and the agent then leaves it.
-  if git merge-base --is-ancestor "refs/heads/$own" "$head" 2>/dev/null; then
-    git branch --quiet -D "$own"
-  fi
-  printf 'removed       %s [%s]\n' "$path" "$branch"
+  printf 'removed       %s\n' "$path"
 }
 
 path=""

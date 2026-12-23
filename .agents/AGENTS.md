@@ -57,24 +57,46 @@ override these defaults.
 - Never commit secrets, tokens, or credentials.
 - Don't disable, skip, or weaken tests/checks to make something pass.
 
+## Worktree
+
+Work in a Git worktree, one per session. All sessions share the main checkout,
+so only read there.
+
+- Read, answer questions, and plan in the main checkout. Make the worktree just
+  before your first edit. An edit is anything that changes a file in the repo or
+  its Git state. A formatter, a generator, an install, a stash, and a commit are
+  edits.
+- To see where you are, look at `.git` in the repo root. A directory means the
+  main checkout. A file means a worktree. Stay in it.
+- To make the worktree, run `git fetch origin`. Then, in Claude, call
+  `EnterWorktree` with a short name for the task. In any other tool, run this
+  from the repo root:
+
+  ```bash
+  git worktree add --no-track -b worktree-<task> .claude/worktrees/<task> origin/HEAD
+  ```
+
+  With no remote, use `HEAD` as the last word. After this, use that folder for
+  every path and command, and give its path to each subagent.
+- The worktree starts from the newest code on the remote. The main checkout can
+  be older, so read a file again in the worktree before you edit it.
+- The worktree has no ignored files. Install the dependencies. Copy the files
+  that the build needs from the main checkout, such as those that
+  `.worktreeinclude` lists. Do not print them.
+- One worktree holds one pull request. For a separate piece of work, or after
+  the pull request is merged, keep that worktree and make a new one. In Claude,
+  first call `ExitWorktree` with `keep`.
+- When the task is about uncommitted changes in the main checkout, move them.
+  Stash them there with `my-wip`, make the worktree with the command above and
+  `HEAD` as the last word, and restore the stash in it. In Claude, then call
+  `EnterWorktree` with its `path`. Tell the user where the changes are now.
+- Edit in the main checkout only when the user tells you to, or when the repo has
+  no commit yet.
+
 ## Git
 
 - Commit each completed unit of work at once, one atomic commit per unit. Follow `my-commit`. Do not ask.
-- Work in your own worktree, one per session. Other agents share the main
-  checkout, so do not edit, switch branches, stash, or commit in it. Stay there
-  only when the user says so, or when the task is its uncommitted changes.
-- The main checkout has a `.git` directory. A worktree has a `.git` file. If you
-  are in the main checkout, make a worktree before the first edit. Use the
-  native tool when there is one, such as `EnterWorktree` in Claude. Otherwise
-  run `git fetch origin` and
-  `git worktree add --detach .claude/worktrees/<topic> origin/HEAD`, then run
-  every command in that folder.
-- A new worktree has no ignored files. Install the dependencies. Copy the files
-  that the build needs from the main checkout, such as those that
-  `.worktreeinclude` lists. Do not print them.
-- Do not commit to the default branch or to a `worktree-*` branch. Create a
-  feature branch first with `git switch -c <type>/<topic>`.
-- When the work is done, run `my-pr` to push the branch and open or update the PR. Do not ask.
+- When the work is done, run `my-pr` to open or update the pull request. Do not ask.
 
 ## Verifying
 

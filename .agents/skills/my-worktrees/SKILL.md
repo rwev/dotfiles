@@ -3,8 +3,8 @@ name: my-worktrees
 description: >-
   List the worktrees of a repo and remove the finished ones. TRIGGER —
   invoke whenever the user wants to clean up after merged pull requests or
-  asks which agents still have work (e.g. "clean up the worktrees", "remove
-  the merged branches", "which worktrees are left"). SKIP for a cleanup of
+  asks which sessions still have work (e.g. "clean up the worktrees", "clean
+  up after the merges", "which worktrees are left"). SKIP for a cleanup of
   the current diff — use my-tidy instead.
 ---
 

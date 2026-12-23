@@ -44,8 +44,9 @@ for `NEEDS_CONTEXT`, `BLOCKED`, `DONE_WITH_CONCERNS`, and
    [my-commit](~/.agents/skills/my-commit/SKILL.md) and
    [task-commit](~/.agents/references/orchestration.md#task-commit).
    Do not ask again.
-3. **Check** — Confirm the branch and repo state. Note pre-existing
-   changes. Follow
+3. **Worktree** — Make the session's
+   [worktree](~/.agents/AGENTS.md#worktree) and work there from now on. Note
+   pre-existing changes. Follow
    [tests-pass](~/.agents/references/orchestration.md#tests-pass).
 4. **Implement** — Dispatch `_my-implementer` for tasks whose
    dependencies are `completed`, in dependency order under
@@ -72,7 +73,7 @@ for `NEEDS_CONTEXT`, `BLOCKED`, `DONE_WITH_CONCERNS`, and
    for it, then follow
    [full-suite](~/.agents/references/orchestration.md#full-suite).
 10. **Pull request** — Run [my-pr](~/.agents/skills/my-pr/SKILL.md). It
-    pushes the branch and opens or updates the pull request. Do not ask.
+    opens or updates the pull request. Do not ask.
 
 ## Dispatch
 

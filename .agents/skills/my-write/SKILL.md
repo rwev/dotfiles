@@ -28,7 +28,8 @@ and [edit-pass](~/.agents/references/orchestration.md#edit-pass).
 1. Agree the brief before a lane starts. It records audience and what that
    audience already knows, purpose, genre (procedure, reference, report, or
    briefing), length, terms with definitions and acronym expansions, the
-   questions to answer, a path outside `.agents`, and a style sheet. Length
+   questions to answer, a path outside `.agents`, and a style sheet. In a repo,
+   the path is in the session's [worktree](~/.agents/AGENTS.md#worktree). Length
    is a guide that sets whether the piece is a
    [short piece](~/.agents/references/terms.md#document-terms). Context the
    audience needs overrides it. A procedure points at the global

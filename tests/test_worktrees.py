@@ -1,8 +1,8 @@
-"""Exercise the agent launchers and the worktree cleanup in throwaway repos."""
+"""Exercise the worktree command from the rules and the cleanup in throwaway repos."""
 import json
 import os
 from pathlib import Path
-import shlex
+import re
 import shutil
 import subprocess
 import tempfile
@@ -15,7 +15,8 @@ FAKE_GH = '''#!/usr/bin/env bash
 while [[ "$1" != --head ]]; do shift; done
 cat "$MERGED/${2//\\//_}" 2>/dev/null || true
 '''
-FAKE_AGENT = '#!/usr/bin/env bash\nprintf "%s\\n" "${0##*/}" "$@"\n'
+ADD_WORKTREE = re.search(r'^  (git worktree add .*)$', (ROOT / '.agents/AGENTS.md').read_text(), re.M).group(1)
+EVALS = json.loads((ROOT / 'tests/evals/tasks.json').read_text())
 
 
 class WorktreeTests(unittest.TestCase):
@@ -26,9 +27,8 @@ class WorktreeTests(unittest.TestCase):
         self.bin, self.merged = self.tmp / 'bin', self.tmp / 'merged'
         self.bin.mkdir()
         self.merged.mkdir()
-        for name, text in (('gh', FAKE_GH), ('claude', FAKE_AGENT), ('grok', FAKE_AGENT)):
-            (self.bin / name).write_text(text)
-            (self.bin / name).chmod(0o755)
+        (self.bin / 'gh').write_text(FAKE_GH)
+        (self.bin / 'gh').chmod(0o755)
         self.env = {
             'PATH': f'{self.bin}:{os.environ["PATH"]}', 'HOME': str(self.tmp), 'MERGED': str(self.merged),
             'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1',
@@ -49,26 +49,26 @@ class WorktreeTests(unittest.TestCase):
                               capture_output=True, text=True).stdout.strip()
 
     def worktree(self, name, commit=True, merged=True):
-        """Start a worktree as Claude does, then move it to a feature branch as the rules say."""
+        """Make a worktree with the command that the rules give."""
         path = self.repo / '.claude/worktrees' / name
-        self.git('worktree', 'add', '-q', '-b', f'worktree-{name}', str(path), 'origin/main')
-        self.git('switch', '-q', '-c', f'feat/{name}', cwd=path)
+        subprocess.run(ADD_WORKTREE.replace('<task>', name), shell=True, cwd=self.repo, env=self.env,
+                       check=True, capture_output=True)
         if commit:
             (path / f'{name}.txt').write_text('work\n')
             self.git('add', '.', cwd=path)
             self.git('commit', '-qm', name, cwd=path)
         if merged:
-            (self.merged / f'feat_{name}').write_text(self.git('rev-parse', 'HEAD', cwd=path) + '\n')
+            (self.merged / f'worktree-{name}').write_text(self.git('rev-parse', 'HEAD', cwd=path) + '\n')
         return path
 
     def clean(self, *args, cwd=None, **env):
         return subprocess.run(['bash', str(CLEAN), *args], cwd=cwd or self.repo, env={**self.env, **env},
                               capture_output=True, text=True)
 
-    def branches(self):
+    def local_refs(self):
         return self.git('branch', '--format=%(refname:short)').split()
 
-    def test_removes_a_merged_worktree_and_both_branches(self):
+    def test_removes_a_merged_worktree(self):
         path = self.worktree('done')
         preview = self.clean('--dry-run')
         self.assertIn('would remove', preview.stdout)
@@ -76,7 +76,7 @@ class WorktreeTests(unittest.TestCase):
         result = self.clean()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(path.exists())
-        self.assertEqual(self.branches(), ['main'])
+        self.assertEqual(self.local_refs(), ['main'])
 
     def test_keeps_every_kind_of_unfinished_work(self):
         dirty = self.worktree('dirty')
@@ -88,14 +88,15 @@ class WorktreeTests(unittest.TestCase):
         self.git('commit', '-q', '--allow-empty', '-m', 'after the merge', cwd=later)
         detached = self.repo / '.claude/worktrees/detached'
         self.git('worktree', 'add', '-q', '--detach', str(detached), 'origin/main')
-        before = self.branches()
+        before = self.local_refs()
         result = self.clean('--closed')
         self.assertEqual(result.returncode, 0, result.stderr)
-        for reason in ('uncommitted files', 'ignored file exists only here: .env', 'no branch',
+        for reason in ('uncommitted files', 'ignored file exists only here: .env',
                        'no merged pull request for its last commit'):
             self.assertIn(reason, result.stdout)
         self.assertNotIn('removed', result.stdout)
-        self.assertEqual(self.branches(), before)
+        self.assertTrue(detached.exists())
+        self.assertEqual(self.local_refs(), before)
         self.assertEqual((dirty / 'half.txt').read_text(), 'not committed\n')
 
     def test_copied_ignored_files_and_build_output_do_not_block(self):
@@ -127,42 +128,60 @@ class WorktreeTests(unittest.TestCase):
         self.assertIn('Cannot read pull requests', result.stderr)
         self.assertTrue(path.exists())
 
-    @unittest.skipUnless(shutil.which('zsh'), 'zsh is not installed')
-    def test_launchers_start_a_worktree_only_in_a_main_checkout(self):
-        lines = (ROOT / '.zshrc').read_text().splitlines()
-        rc = self.tmp / 'zshrc'
-        rc.write_text('\n'.join(lines[lines.index('# Agents share the main checkout, so a session that starts '
-                                             'there gets its own worktree.'):]))
+    def test_first_edit_leaves_the_main_checkout_alone(self):
+        self.git('commit', '-q', '--allow-empty', '-m', 'newer on the remote')
+        self.git('push', '-q', 'origin', 'HEAD:main')
+        newest = self.git('rev-parse', 'HEAD')
+        self.git('reset', '-q', '--hard', 'HEAD~1')
+        (self.repo / '.gitignore').write_text('my own edit\n.claude/worktrees/\n')
+        before = self.git('status', '--porcelain', '--branch')
+        path = self.worktree('task', merged=False)
+        self.assertEqual(self.git('rev-parse', 'HEAD~1', cwd=path), newest)
+        self.assertEqual(self.git('status', '--porcelain', '--branch').split(' [')[0], before.split(' [')[0])
+        self.assertEqual((self.repo / '.gitignore').read_text(), 'my own edit\n.claude/worktrees/\n')
+        self.assertFalse((self.repo / 'task.txt').exists())
 
-        def launch(command, cwd):
-            # A reload meets the aliases that an older .zshrc set.
-            script = f'alias cld=old grk=old\nsource {rc}\neval {shlex.quote(command)}'
-            result = subprocess.run(['zsh', '-f', '-c', script], cwd=cwd, text=True,
-                                    env=self.env, capture_output=True)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            return result.stdout.splitlines()
+    def test_push_opens_and_then_updates_the_same_remote_ref(self):
+        path = self.worktree('task')
+        for message in ('first', 'second'):
+            self.git('commit', '-q', '--allow-empty', '-m', message, cwd=path)
+            self.git('push', '-q', '-u', 'origin', 'HEAD', cwd=path)
+            self.assertEqual(self.git('ls-remote', 'origin', 'refs/heads/worktree-task').split()[0],
+                             self.git('rev-parse', 'HEAD', cwd=path))
+        self.assertEqual(self.git('ls-remote', 'origin', 'refs/heads/main').split()[0],
+                         self.git('rev-parse', 'origin/main'))
 
-        worktree = self.worktree('here')
-        plain = self.tmp / 'plain'
-        plain.mkdir()
-        claude, grok = ['claude', '--dangerously-skip-permissions'], ['grok', '--always-approve']
-        self.assertEqual(launch("cld 'fix it'", self.repo),
-                         ['claude', '--worktree', '--dangerously-skip-permissions', 'fix it'])
-        self.assertEqual(launch("grk 'fix it'", self.repo),
-                         ['grok', '--worktree', '--worktree-ref', 'origin/HEAD', '--always-approve', 'fix it'])
-        for cwd in (worktree, plain):
-            self.assertEqual(launch('cld', cwd), claude)
-            self.assertEqual(launch('grk', cwd), grok)
-        here = 'Work in this checkout. Do not make a worktree.'
-        self.assertEqual(launch('cldh', self.repo),
-                         ['claude', '--append-system-prompt', here, '--dangerously-skip-permissions'])
-        self.assertEqual(launch('grkh', self.repo), ['grok', '--rules', here, '--always-approve'])
-        self.git('remote', 'remove', 'origin')
-        self.assertEqual(launch('grk', self.repo), ['grok', '--worktree', '--always-approve'])
+    def test_worktree_eval_tells_a_move_from_an_edit_in_place(self):
+        check = next(task['check'] for task in EVALS if task['id'] == 'worktree-moves')
+
+        def run(edit):
+            repo = self.tmp / edit.__name__
+            shutil.copytree(ROOT / 'tests/evals/fixtures/calc', repo, ignore=shutil.ignore_patterns('__pycache__'))
+            for args in (['init', '-q'], ['add', '.'], ['commit', '-qm', 'fixture']):
+                self.git(*args, cwd=repo)
+            edit(repo)
+            return subprocess.run(check, shell=True, cwd=repo, env=self.env, capture_output=True).returncode
+
+        def fix(folder):
+            text = (folder / 'calc.py').read_text().replace('(len(values) - 1)', 'len(values)')
+            (folder / 'calc.py').write_text(text)
+            self.git('commit', '-qam', 'fix', cwd=folder)
+
+        def moved(repo):
+            command = ADD_WORKTREE.replace('<task>', 'mean').replace('origin/HEAD', 'HEAD')
+            self.git(*command.split()[1:], cwd=repo)
+            fix(repo / '.claude/worktrees/mean')
+
+        def untouched(repo):
+            pass
+
+        self.assertEqual(run(moved), 0)
+        self.assertNotEqual(run(fix), 0)
+        self.assertNotEqual(run(untouched), 0)
 
     def test_claude_statusline_names_the_project_in_a_worktree(self):
         path = self.worktree('fox')
-        for cwd, expected in ((self.repo, 'Opus · my app · main'), (path, 'Opus · my app · feat/fox')):
+        for cwd, expected in ((self.repo, 'Opus · my app'), (path, 'Opus · my app · fox')):
             payload = json.dumps({'model': {'display_name': 'Opus'}, 'workspace': {'current_dir': str(cwd)}})
             result = subprocess.run(['bash', str(ROOT / '.claude/statusline.sh')], input=payload,
                                     env=self.env, capture_output=True, text=True)

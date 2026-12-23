@@ -476,12 +476,12 @@ class InstallerTests(unittest.TestCase):
         aliases = '\n'.join(line for line in (ROOT / '.zshrc').read_text().splitlines()
                             if line.startswith('alias gr'))
         shell = ['zsh', '-f'] if shutil.which('zsh') else ['bash', '--norc', '--noprofile']
-        result = subprocess.run([*shell, '-c', aliases + '\nalias grkh grkc grkr'],
+        result = subprocess.run([*shell, '-c', aliases + '\nalias grk grkc grkr'],
                                 env=self.env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         lines = [line.removeprefix('alias ') for line in result.stdout.splitlines()]
         self.assertEqual(lines, [
-            "grkh='grok --rules \"Work in this checkout. Do not make a worktree.\" --always-approve'",
+            "grk='grok --always-approve'",
             "grkc='grok --continue --always-approve'",
             "grkr='grok --resume --always-approve'",
         ])
