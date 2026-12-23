@@ -64,3 +64,38 @@ override these defaults.
 
 - At task start, assume the repo is in a good state. Do not run a baseline of tests, builds, or lints before you change code.
 - When you changed the tree, work is done when the change runs and its tests or checks pass. A task that did not change the tree is done when you report.
+
+## Java and Gradle processes
+
+These rules apply to each JVM that you or your subagents start.
+
+### Before a build
+
+- Check memory first. On macOS, run `memory_pressure` and
+  `sysctl vm.swapusage`. If swap use is more than half of physical memory, tell
+  the user and ask.
+- List the running JVMs (`jps -lv`). A sandbox can hide other processes, so run
+  this check outside it.
+- Run one build at a time on the machine. If a build already runs, also from
+  another session, wait or tell the user.
+- Tell each subagent whether it can run a build, and give it these rules.
+
+### During a build
+
+- Add `--no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx2g` and
+  `-Pkotlin.compiler.execution.strategy=in-process`. Raise the heap only when a
+  build runs out of memory.
+- Set a time limit for each run.
+- If a run stalls, take one thread dump (`jstack <pid>`), then stop that JVM.
+- Do not repeat a build in a loop to catch an intermittent failure. Use CI, or
+  ask first.
+
+### After a build
+
+- Stop each JVM that you started, by its PID. A stopped agent or task can leave
+  its JVMs alive, so list them again.
+- Do not use `pkill java`, `killall java`, or `./gradlew --stop`. They also
+  reach the builds of other sessions.
+- Never stop a process that you did not start, unless the user asks.
+- Stop the watchers and pollers that you started.
+- If a JVM of yours is still alive, say so in your report.
