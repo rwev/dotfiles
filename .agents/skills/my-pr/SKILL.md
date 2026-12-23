@@ -13,7 +13,8 @@ Prepare a pull request for the current branch.
 ## Process
 
 1. Determine the base branch (the one the user named, else the repo's
-   default). Review the full diff against it (`git diff <base>...HEAD`,
+   default). Run `git fetch origin`, because the local base branch can be old.
+   Review the full diff against it (`git diff origin/<base>...HEAD`,
    `git log`). Check whether the base has moved since the branch diverged.
    Flag likely conflicts. If there is no remote or `gh` is not
    authenticated, say so and stop.
