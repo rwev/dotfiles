@@ -142,6 +142,19 @@ z app           # partial match
 z -l            # list all frecent dirs
 ```
 
+### Agents side by side
+
+Start agents as before. In a Git project, each one gets its own folder and
+branch, made with a [Git worktree](https://git-scm.com/docs/git-worktree). See
+[Parallel agents](#parallel-agents).
+
+```bash
+cld      # Claude in a new worktree
+cldh     # Claude here, in this folder
+grk      # Grok in a new worktree
+grkh     # Grok here, in this folder
+```
+
 ### Machine-local config
 
 The zshrc module symlinks the tracked `.zshrc` to `~/.zshrc.core`.
@@ -227,7 +240,7 @@ does not create duplicate Grok skill links.
 | Source                                  | Purpose                                                        |
 | --------------------------------------- | -------------------------------------------------------------- |
 | `.agents/AGENTS.md`                     | Concise working rules, safety defaults, and verification.      |
-| `.agents/skills/my-*/SKILL.md`          | Fifteen installed workflows. `my-ai-toolkit` is repo-only.     |
+| `.agents/skills/my-*/SKILL.md`          | Sixteen installed workflows. `my-ai-toolkit` is repo-only.     |
 | `.agents/personas/my-humble-servant.md` | Plain Markdown persona body.                                   |
 | `.agents/agents/_my-*.md`               | Nine shared specialist instruction bodies.                     |
 | `.agents/references/orchestration.md`   | Shared scheduling, build-loop, and recovery rules.             |
@@ -278,8 +291,8 @@ The adapter does not pin a model. Its defaults are:
 - Ask rules for force-push, `git reset --hard`, and `rm -rf`.
 - `[compat.claude] agents = false`, to avoid duplicate Claude global instructions.
 
-Other Claude compatibility settings remain unchanged. The `grk`, `grkc`, and
-`grkr` aliases add `--always-approve`. They do not select a sandbox profile.
+Other Claude compatibility settings remain unchanged. `grk`, `grkh`, `grkc`, and
+`grkr` add `--always-approve`. They do not select a sandbox profile.
 See
 [Grok configuration](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/26-config-reference.md)
 and [sandbox profiles](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/18-sandbox.md).
@@ -316,6 +329,7 @@ and makes no network requests. See
 | `my-test`              | Find and run the project's tests.                              |
 | `my-tidy`              | Clean the current diff without behavior changes.               |
 | `my-wip`               | Save work in a labeled stash.                                  |
+| `my-worktrees`         | List worktrees and remove the finished ones.                   |
 | `my-write`             | Write a document with isolated research, drafting, and review. |
 
 Use native invocation syntax: `/my-commit` in Claude, or ask the CLI to use
@@ -390,6 +404,52 @@ and gets its own commit. At the end, `my-build` runs `my-pr`, which pushes
 and opens or updates the pull request. The gate is
 [task-commit](.agents/references/orchestration.md#task-commit).
 
+### Parallel agents
+
+One session gets one worktree, one branch, and one pull request. The main
+checkout is yours. Agents do not edit, switch branches, stash, or commit in it.
+
+| Start                                         | Where the agent works                                       |
+| --------------------------------------------- | ----------------------------------------------------------- |
+| `cld`                                         | `.claude/worktrees/<name>` in the project                   |
+| `grk`                                         | `~/.grok/worktrees/<project>/<name>`                        |
+| `cldh`, `grkh`                                | The current folder                                          |
+| `claude agents`                               | One screen for many agents, each in its own Claude worktree |
+| `claude remote-control --spawn worktree`      | A new worktree for each session you start from your phone    |
+| Copilot, OpenCode, or a plain `claude`/`grok` | The agent makes a worktree itself before its first edit     |
+
+- `cld` and `grk` run `git fetch` first and start from the default branch on
+  `origin`. Outside a Git project, or inside a worktree, they start in place.
+- In a project that Claude has never opened, run `cldh` once and accept its trust
+  question. Claude does not start in a worktree before that.
+- The last row is a rule in `.agents/AGENTS.md`. The harness does not enforce it.
+- Subagents share the worktree of their session. Only the coordinator commits.
+- To resume a session, use `cldr`, then Ctrl+W to list the sessions of every
+  worktree. `cldc` looks only in the current folder. For Grok, use `grkr`.
+- To look at an agent's branch in the main checkout, run
+  `git switch --detach <branch>`. Git does not check out one branch in two
+  folders.
+
+A new worktree has tracked files only. For ignored files that a build needs, add
+a `.worktreeinclude` file to the project root. It uses `.gitignore` syntax.
+Claude copies the ignored files that match. Grok does not read it, so the rules
+tell the agent to copy them. An Android project usually needs this:
+
+```text
+local.properties
+debug.keystore
+```
+
+To clean up, say "clean up the worktrees" to an agent, or run
+`bash ~/.agents/skills/my-worktrees/clean.sh`. It removes a worktree only when
+its pull request is merged at the same commit. It keeps uncommitted files,
+later commits, and an ignored file that exists only there. When you leave
+Claude, it can ask to keep or remove the worktree. Remove deletes uncommitted
+files.
+
+The installer adds `**/.claude/worktrees/` to `~/.config/git/ignore`. Without
+that line, `git add .` in the main checkout stages the worktrees.
+
 ### Local overrides and migration
 
 Generated files are installed individually. Shared skills, references, rules,
@@ -451,9 +511,9 @@ the installer does not write through them. Conflicts use `.bak`, then `.bak.1`,
 `~/.agents/backups/skills/<skill>.bak[.N]`, outside skill-discovery paths.
 Unrelated skills and runtime files remain untouched.
 
-Existing shell aliases are unchanged: `cld` runs
-`claude --dangerously-skip-permissions`; `cldc` continues a session; `cldr`
-selects one to resume. None of these aliases disable a sandbox.
+`cld` runs `claude --dangerously-skip-permissions` in a new worktree; `cldh`
+runs it in the current folder and tells the agent to stay there; `cldc` continues a session; `cldr` selects one to
+resume. None of these commands disable a sandbox.
 
 ### Manual loading for other tools
 
@@ -484,7 +544,8 @@ dry runs, local overrides, migration, backups, invalid JSON, and untouched
 runtime files. It also checks generated profiles and skill metadata.
 `tests/test_docs.py` checks schemas and tokens under `.agents/` against
 `terms.md`. The same file checks anchors, links, and skill-agent
-duplication. When `grok` is on `PATH`, the suite checks native
+duplication. `tests/test_worktrees.py` checks the launchers and the worktree
+cleanup in throwaway repos. When `grok` is on `PATH`, the suite checks native
 discovery in isolated homes outside this repository. The check sends no model requests. Script tests use an isolated
 PATH and send no network requests.
 
@@ -494,8 +555,8 @@ Check native discovery after installation:
 - Copilot: inspect `/instructions`, `copilot skill list`, and custom agents.
 - Grok: run `grok inspect --json` to inspect instructions, skills, and agents.
 
-The suite is 107 tests. When `grok` is on `PATH`, native discovery checks the
-nine specialist definitions and the fifteen installed skills in isolated
+The suite is 117 tests. When `grok` is on `PATH`, native discovery checks the
+nine specialist definitions and the sixteen installed skills in isolated
 homes. It sends no model requests. `my-ai-toolkit` stays undiscovered. Active
 instructions contain one rules body and one persona when the Claude adapter
 is also installed. The check covers the default home and a custom

@@ -55,6 +55,11 @@ dir_name="$(basename "${dir/#$HOME/\~}")"
 branch=""
 if git -C "$dir" rev-parse --is-inside-work-tree &>/dev/null; then
   branch="$(git -C "$dir" branch --show-current 2>/dev/null)"
+  # In a worktree, show the project and not the worktree folder.
+  common_dir="$(git -C "$dir" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
+  if [[ "$common_dir" == */.git && "$common_dir" != "$(git -C "$dir" rev-parse --absolute-git-dir)" ]]; then
+    dir_name="$(basename "${common_dir%/.git}")"
+  fi
 fi
 
 # Format cost only when it's a positive number.

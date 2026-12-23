@@ -60,7 +60,20 @@ override these defaults.
 ## Git
 
 - Commit each completed unit of work at once, one atomic commit per unit. Follow `my-commit`. Do not ask.
-- Do not commit to the default branch. Create a feature branch first.
+- Work in your own worktree, one per session. Other agents share the main
+  checkout, so do not edit, switch branches, stash, or commit in it. Stay there
+  only when the user says so, or when the task is its uncommitted changes.
+- The main checkout has a `.git` directory. A worktree has a `.git` file. If you
+  are in the main checkout, make a worktree before the first edit. Use the
+  native tool when there is one, such as `EnterWorktree` in Claude. Otherwise
+  run `git fetch origin` and
+  `git worktree add --detach .claude/worktrees/<topic> origin/HEAD`, then run
+  every command in that folder.
+- A new worktree has no ignored files. Install the dependencies. Copy the files
+  that the build needs from the main checkout, such as those that
+  `.worktreeinclude` lists. Do not print them.
+- Do not commit to the default branch or to a `worktree-*` branch. Create a
+  feature branch first with `git switch -c <type>/<topic>`.
 - When the work is done, run `my-pr` to push the branch and open or update the PR. Do not ask.
 
 ## Verifying

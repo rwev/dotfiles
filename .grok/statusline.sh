@@ -10,7 +10,8 @@ done < <(printf '%s' "$input" | jq -r '
   select(type == "object") |
   [ ((.model.display_name? // null | text | select(. != "")) // (.model.id? // null | text)),
     (.effort.level? // null | text),
-    (((.workspace.current_dir? // null | text | select(. != "")) // (.cwd? | text)) | name),
+    (((.worktree.main_worktree_root? // null | text | select(. != "")) //
+      (.workspace.current_dir? // null | text | select(. != "")) // (.cwd? | text)) | name),
     (.workspace.branch? // null | text),
     (.context_window.used_percentage? // null | if type == "number" and . >= 0 and . <= 100 then . else "" end),
     (.cost.total_cost_usd? // null | if type == "number" and . > 0 then . else "" end)

@@ -216,13 +216,36 @@ command -v glow &>/dev/null && alias mda='glow -a'
 # Git shortcut (aliases live in .gitconfig)
 alias g='git'
 
+# Agents share the main checkout, so a session that starts there gets its own worktree.
+# In a worktree, outside git, or before the first commit, the session starts in place.
+_agent_worktree() {
+  [[ -d "$(git rev-parse --show-toplevel 2>/dev/null)/.git" ]] || return 1
+  git rev-parse --quiet --verify HEAD >/dev/null || return 1
+  ! git remote get-url origin &>/dev/null || git fetch --quiet origin || true
+}
+unalias cld grk 2>/dev/null  # an older version of this file had aliases here
+
 # Claude Code — skip permission prompts (pairs with skipDangerousModePermissionPrompt).
 # Named 'cld' rather than 'cc' to avoid shadowing the C compiler.
-alias cld='claude --dangerously-skip-permissions'
+cld() {
+  local -a flags
+  _agent_worktree && flags=(--worktree)
+  claude $flags --dangerously-skip-permissions "$@"
+}
+# cldh and grkh start here. Without the added line, the global rules send the agent to a worktree.
+alias cldh='claude --append-system-prompt "Work in this checkout. Do not make a worktree." --dangerously-skip-permissions'
 alias cldc='claude --continue --dangerously-skip-permissions'   # continue most recent session
 alias cldr='claude --resume --dangerously-skip-permissions'     # pick a session to resume
 
 # Grok — skip approval prompts; keep deny rules and the configured sandbox.
-alias grk='grok --always-approve'
+grk() {
+  local -a flags
+  _agent_worktree && flags=(--worktree)
+  # Without a ref, Grok copies uncommitted files from the main checkout.
+  [[ -n "$flags" ]] && git rev-parse --quiet --verify origin/HEAD >/dev/null &&
+    flags+=(--worktree-ref origin/HEAD)
+  grok $flags --always-approve "$@"
+}
+alias grkh='grok --rules "Work in this checkout. Do not make a worktree." --always-approve'
 alias grkc='grok --continue --always-approve'
 alias grkr='grok --resume --always-approve'

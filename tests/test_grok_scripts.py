@@ -42,6 +42,12 @@ class GrokScriptTests(unittest.TestCase):
             'context_window': {'used_percentage': 18}, 'cost': {'total_cost_usd': 0.12},
         }), 'Grok · high · dotfiles · topic · 18% ctx · $0.120')
 
+    def test_statusline_names_the_project_in_a_worktree(self):
+        self.assertEqual(self.run_script('statusline.sh', {
+            'workspace': {'current_dir': '/home/me/.grok/worktrees/project/fox', 'branch': 'feat/fox'},
+            'worktree': {'main_worktree_root': '/work/project'},
+        }), 'project · feat/fox')
+
     def test_statusline_missing_fields_do_not_shift(self):
         self.assertEqual(self.run_script('statusline.sh', {
             'effort': {'level': 'high'}, 'workspace': {'branch': 'topic'},

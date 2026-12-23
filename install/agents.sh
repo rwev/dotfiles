@@ -183,6 +183,25 @@ link_skills() {
   done
 }
 
+# Worktrees live inside the main checkout, where `git add .` would stage them.
+# Append, because Claude Code and the user also write to this file.
+ignore_agent_worktrees() {
+  local config="${XDG_CONFIG_HOME:-$HOME/.config}" line='**/.claude/worktrees/'
+  local ignore="$config/git/ignore"
+  if [[ -f "$ignore" ]] && grep -qxF -- "$line" "$ignore"; then
+    return
+  fi
+  if [[ -L "$config" || -L "$config/git" ]]; then
+    warn "Not writing through a directory link. Add $line to $ignore."
+    return
+  fi
+  info "Ignoring agent worktrees in $ignore"
+  $DRY_RUN && return
+  ensure_directory "$config/git"
+  [[ ! -s "$ignore" || -z "$(tail -c 1 "$ignore")" ]] || printf '\n' >> "$ignore"
+  printf '%s\n' "$line" >> "$ignore"
+}
+
 install_shared_agents() {
   local src dest="$HOME/.agents/exports/default.md"
   ensure_directory "$HOME/.agents"
@@ -199,6 +218,7 @@ install_shared_agents() {
   remove_repo_only_skill_link "$HOME/.agents/skills/$REPO_ONLY_SKILL"
   remove_repo_only_skill_link "$CLAUDE_DIR/skills/$REPO_ONLY_SKILL"
   link_skills "$HOME/.agents/skills"
+  ignore_agent_worktrees
   ensure_directory "$HOME/.agents/exports"
   if $DRY_RUN; then
     info "Generating manual export $dest"
