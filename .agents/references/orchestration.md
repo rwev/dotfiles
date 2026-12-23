@@ -122,9 +122,9 @@ and pass on what you changed so far.
   such as `$(git rev-parse --git-dir)/<task>.patch`. Do not paste the diff
   into the brief. Delete the file when the pass ends. For the reviewer, also
   include test seams, pre-existing changes to ignore, owned paths, and
-  `Files:`, when they exist. A commit range may label the diff. It does not replace the diff
-  file or the test output. A reviewer reads `git log` only when the brief
-  has no diff file. A standalone `my-review` or `my-security` run
+  `Files:`, when they exist. A commit range may label the diff. It does not
+  replace the diff file or the test output. A reviewer reads `git log` only
+  when the brief has no diff file. A standalone `my-review` or `my-security` run
   sends test results only when available.
 - On `NEEDS_CONTEXT` or `Verdict: Needs context`, supply the missing context,
   then resume that same lane under [Recovery](#recovery). After an
