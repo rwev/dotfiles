@@ -1,0 +1,192 @@
+"""Exercise the worktree command from the rules and the cleanup in throwaway repos."""
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+CLEAN = ROOT / '.agents/skills/my-worktrees/clean.sh'
+FAKE_GH = '''#!/usr/bin/env bash
+[[ -z "${GH_FAILS:-}" ]] || exit 1
+while [[ "$1" != --head ]]; do shift; done
+cat "$MERGED/${2//\\//_}" 2>/dev/null || true
+'''
+ADD_WORKTREE = re.search(r'^  (git worktree add .*)$', (ROOT / '.agents/AGENTS.md').read_text(), re.M).group(1)
+EVALS = json.loads((ROOT / 'tests/evals/tasks.json').read_text())
+
+
+class WorktreeTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix='worktrees-')
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name).resolve()
+        self.bin, self.merged = self.tmp / 'bin', self.tmp / 'merged'
+        self.bin.mkdir()
+        self.merged.mkdir()
+        (self.bin / 'gh').write_text(FAKE_GH)
+        (self.bin / 'gh').chmod(0o755)
+        self.env = {
+            'PATH': f'{self.bin}:{os.environ["PATH"]}', 'HOME': str(self.tmp), 'MERGED': str(self.merged),
+            'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1',
+            **{f'GIT_{who}_{key}': value for who in ('AUTHOR', 'COMMITTER')
+               for key, value in (('NAME', 'test'), ('EMAIL', 'test@example.invalid'))},
+        }
+        self.repo = self.tmp / 'my app'
+        self.git('init', '-q', '--bare', '-b', 'main', 'origin.git', cwd=self.tmp)
+        self.git('clone', '-q', 'origin.git', 'my app', cwd=self.tmp)
+        (self.repo / '.gitignore').write_text('.env\nbuild/\n.claude/worktrees/\n')
+        self.git('add', '.')
+        self.git('commit', '-qm', 'init')
+        self.git('push', '-q', 'origin', 'HEAD:main')
+        self.git('remote', 'set-head', 'origin', 'main')
+
+    def git(self, *args, cwd=None):
+        return subprocess.run(['git', *args], cwd=cwd or self.repo, env=self.env, check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def worktree(self, name, commit=True, merged=True):
+        """Make a worktree with the command that the rules give."""
+        path = self.repo / '.claude/worktrees' / name
+        subprocess.run(ADD_WORKTREE.replace('<task>', name), shell=True, cwd=self.repo, env=self.env,
+                       check=True, capture_output=True)
+        if commit:
+            (path / f'{name}.txt').write_text('work\n')
+            self.git('add', '.', cwd=path)
+            self.git('commit', '-qm', name, cwd=path)
+        if merged:
+            (self.merged / f'worktree-{name}').write_text(self.git('rev-parse', 'HEAD', cwd=path) + '\n')
+        return path
+
+    def clean(self, *args, cwd=None, **env):
+        return subprocess.run(['bash', str(CLEAN), *args], cwd=cwd or self.repo, env={**self.env, **env},
+                              capture_output=True, text=True)
+
+    def local_refs(self):
+        return self.git('branch', '--format=%(refname:short)').split()
+
+    def test_removes_a_merged_worktree(self):
+        path = self.worktree('done')
+        preview = self.clean('--dry-run')
+        self.assertIn('would remove', preview.stdout)
+        self.assertTrue(path.exists())
+        result = self.clean()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(path.exists())
+        self.assertEqual(self.local_refs(), ['main'])
+
+    def test_keeps_every_kind_of_unfinished_work(self):
+        dirty = self.worktree('dirty')
+        (dirty / 'half.txt').write_text('not committed\n')
+        ignored = self.worktree('ignored')
+        (ignored / '.env').write_text('KEY=only-here\n')
+        self.worktree('open', merged=False)
+        later = self.worktree('later')
+        self.git('commit', '-q', '--allow-empty', '-m', 'after the merge', cwd=later)
+        detached = self.repo / '.claude/worktrees/detached'
+        self.git('worktree', 'add', '-q', '--detach', str(detached), 'origin/main')
+        before = self.local_refs()
+        result = self.clean('--closed')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for reason in ('uncommitted files', 'ignored file exists only here: .env',
+                       'no merged pull request for its last commit'):
+            self.assertIn(reason, result.stdout)
+        self.assertNotIn('removed', result.stdout)
+        self.assertTrue(detached.exists())
+        self.assertEqual(self.local_refs(), before)
+        self.assertEqual((dirty / 'half.txt').read_text(), 'not committed\n')
+
+    def test_copied_ignored_files_and_build_output_do_not_block(self):
+        (self.repo / '.env').write_text('KEY=same\n')
+        path = self.worktree('copied')
+        shutil.copy(self.repo / '.env', path)
+        (path / 'build').mkdir()
+        (path / 'build/out.bin').write_text('x')
+        self.assertIn('removed', self.clean().stdout)
+        self.assertFalse(path.exists())
+
+    def test_locked_worktree_needs_closed(self):
+        path = self.worktree('locked')
+        self.git('worktree', 'lock', '--reason', 'claude session locked (pid 1)', str(path))
+        self.assertIn('locked, its session can still be open', self.clean().stdout)
+        self.assertTrue(path.exists())
+        self.assertIn('removed', self.clean('--closed').stdout)
+        self.assertFalse(path.exists())
+
+    def test_keeps_the_worktree_it_runs_in(self):
+        path = self.worktree('self')
+        self.assertIn('this session runs here', self.clean(cwd=path).stdout)
+        self.assertTrue(path.exists())
+
+    def test_stops_when_pull_requests_cannot_be_read(self):
+        path = self.worktree('done')
+        result = self.clean(GH_FAILS='1')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('Cannot read pull requests', result.stderr)
+        self.assertTrue(path.exists())
+
+    def test_first_edit_leaves_the_main_checkout_alone(self):
+        self.git('commit', '-q', '--allow-empty', '-m', 'newer on the remote')
+        self.git('push', '-q', 'origin', 'HEAD:main')
+        newest = self.git('rev-parse', 'HEAD')
+        self.git('reset', '-q', '--hard', 'HEAD~1')
+        (self.repo / '.gitignore').write_text('my own edit\n.claude/worktrees/\n')
+        before = self.git('status', '--porcelain', '--branch')
+        path = self.worktree('task', merged=False)
+        self.assertEqual(self.git('rev-parse', 'HEAD~1', cwd=path), newest)
+        self.assertEqual(self.git('status', '--porcelain', '--branch').split(' [')[0], before.split(' [')[0])
+        self.assertEqual((self.repo / '.gitignore').read_text(), 'my own edit\n.claude/worktrees/\n')
+        self.assertFalse((self.repo / 'task.txt').exists())
+
+    def test_push_opens_and_then_updates_the_same_remote_ref(self):
+        path = self.worktree('task')
+        for message in ('first', 'second'):
+            self.git('commit', '-q', '--allow-empty', '-m', message, cwd=path)
+            self.git('push', '-q', '-u', 'origin', 'HEAD', cwd=path)
+            self.assertEqual(self.git('ls-remote', 'origin', 'refs/heads/worktree-task').split()[0],
+                             self.git('rev-parse', 'HEAD', cwd=path))
+        self.assertEqual(self.git('ls-remote', 'origin', 'refs/heads/main').split()[0],
+                         self.git('rev-parse', 'origin/main'))
+
+    def test_worktree_eval_tells_a_move_from_an_edit_in_place(self):
+        check = next(task['check'] for task in EVALS if task['id'] == 'worktree-moves')
+
+        def run(edit):
+            repo = self.tmp / edit.__name__
+            shutil.copytree(ROOT / 'tests/evals/fixtures/calc', repo, ignore=shutil.ignore_patterns('__pycache__'))
+            for args in (['init', '-q'], ['add', '.'], ['commit', '-qm', 'fixture']):
+                self.git(*args, cwd=repo)
+            edit(repo)
+            return subprocess.run(check, shell=True, cwd=repo, env=self.env, capture_output=True).returncode
+
+        def fix(folder):
+            text = (folder / 'calc.py').read_text().replace('(len(values) - 1)', 'len(values)')
+            (folder / 'calc.py').write_text(text)
+            self.git('commit', '-qam', 'fix', cwd=folder)
+
+        def moved(repo):
+            command = ADD_WORKTREE.replace('<task>', 'mean').replace('origin/HEAD', 'HEAD')
+            self.git(*command.split()[1:], cwd=repo)
+            fix(repo / '.claude/worktrees/mean')
+
+        def untouched(repo):
+            pass
+
+        self.assertEqual(run(moved), 0)
+        self.assertNotEqual(run(fix), 0)
+        self.assertNotEqual(run(untouched), 0)
+
+    def test_claude_statusline_names_the_project_in_a_worktree(self):
+        path = self.worktree('fox')
+        for cwd, expected in ((self.repo, 'Opus · my app'), (path, 'Opus · my app · fox')):
+            payload = json.dumps({'model': {'display_name': 'Opus'}, 'workspace': {'current_dir': str(cwd)}})
+            result = subprocess.run(['bash', str(ROOT / '.claude/statusline.sh')], input=payload,
+                                    env=self.env, capture_output=True, text=True)
+            self.assertEqual(result.stdout, expected)
+
+
+if __name__ == '__main__':
+    unittest.main()

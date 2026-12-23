@@ -2,7 +2,7 @@
 # =============================================================================
 # Claude Code status line
 # Reads the session JSON from stdin and prints a one-line footer:
-#   <model> · <dir> · <git branch> · $<session cost> · +<added>/-<removed>
+#   <model> · <dir> · <worktree> · $<session cost> · +<added>/-<removed>
 # Dependency-light: uses jq if present, else python3, else degrades gracefully.
 # =============================================================================
 input="$(cat)"
@@ -52,9 +52,12 @@ added="${added:-0}" removed="${removed:-0}"
 
 dir_name="$(basename "${dir/#$HOME/\~}")"
 
-branch=""
-if git -C "$dir" rev-parse --is-inside-work-tree &>/dev/null; then
-  branch="$(git -C "$dir" branch --show-current 2>/dev/null)"
+# In a worktree, show the project and then the worktree.
+worktree=""
+common_dir="$(git -C "$dir" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
+if [[ "$common_dir" == */.git && "$common_dir" != "$(git -C "$dir" rev-parse --absolute-git-dir)" ]]; then
+  dir_name="$(basename "${common_dir%/.git}")"
+  worktree="$(basename "$(git -C "$dir" rev-parse --show-toplevel)")"
 fi
 
 # Format cost only when it's a positive number.
@@ -88,7 +91,7 @@ fi
 segments=()
 [[ -n "$model" ]]      && segments+=("$model")
 [[ -n "$dir_name" ]]   && segments+=("$dir_name")
-[[ -n "$branch" ]]     && segments+=("$branch")
+[[ -n "$worktree" ]]   && segments+=("$worktree")
 [[ -n "$cost_fmt" ]]   && segments+=("$cost_fmt")
 [[ -n "$lines_fmt" ]]  && segments+=("$lines_fmt")
 [[ -n "$ctx_fmt" ]]    && segments+=("$ctx_fmt")

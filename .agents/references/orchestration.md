@@ -21,8 +21,9 @@ task to make it fit.
 For a `small change`, the `coordinator` does the work and dispatches no
 subagent:
 
-1. Follow [tests-pass](#tests-pass). When behavior changes, write or update
-   the test first and see it fail.
+1. Make the session's [worktree](~/.agents/AGENTS.md#worktree). Follow
+   [tests-pass](#tests-pass). When behavior changes, write or update the test
+   first and see it fail.
 2. Make the change. Run that check, then the full suite once.
 3. Commit with [my-commit](~/.agents/skills/my-commit/SKILL.md), then run
    [my-pr](~/.agents/skills/my-pr/SKILL.md).
@@ -35,7 +36,8 @@ and pass on what you changed so far.
 
 ## Build loop detail
 
-- Before dispatch: confirm branch and note a dirty tree.
+- Before you dispatch a writer: make the session's
+  [worktree](~/.agents/AGENTS.md#worktree) and note a dirty tree.
 - <a id="tests-pass"></a>Assume tests pass at workflow start. Do not run a
   baseline.
 - On `NEEDS_CONTEXT`: resolve low-stakes questions yourself. Ask only when
@@ -84,9 +86,11 @@ and pass on what you changed so far.
 - Give each agent its ownership limits. Say it is not alone and must not
   overwrite or revert peer changes. Reassign expanded scope only after the
   prior claimant stops. Hold claims until agents and tool writers stop.
-- Disjoint tasks may share a tree. Do not create worktrees or change native
-  settings automatically. Subagents must not stage, commit, checkout, branch,
-  reset, or stash.
+- All tasks and subagents share the session's worktree. Do not make one per task
+  or per subagent. Give each agent its path, and set it as the working directory
+  when the tool has that option. Do not change native settings automatically.
+- Subagents must not run a Git command that changes state, such as add, commit,
+  checkout, reset, or stash.
 - Scope task diffs to owned product paths and supplied context, not peer work.
 - Tests can write resources. Parallel `targeted tests` need safe inputs and
   resources, or isolation. When none can be identified, the task runs none
@@ -117,13 +121,13 @@ and pass on what you changed so far.
 - <a id="review-brief"></a>For `_my-reviewer` and `_my-security-reviewer`, include
   task requirements, global constraints, the task baseline, test results, and
   the path to a diff file, when they exist. Write the full scoped diff, with
-  untracked product files, to a temp file under `$TMPDIR` or `.git/`, such as
-  `$TMPDIR/<task>.patch`. Do not paste the diff into the brief. Delete the
-  file when the pass ends. For the reviewer, also include test seams,
-  pre-existing changes to ignore, owned paths, and `Files:`, when they
-  exist. A commit range may label the diff. It does not replace the diff
-  file or the test output. A reviewer reads `git log` only when the brief
-  has no diff file. A standalone `my-review` or `my-security` run
+  untracked product files, to a temp file in this worktree's own Git directory,
+  such as `$(git rev-parse --git-dir)/<task>.patch`. Do not paste the diff
+  into the brief. Delete the file when the pass ends. For the reviewer, also
+  include test seams, pre-existing changes to ignore, owned paths, and
+  `Files:`, when they exist. A commit range may label the diff. It does not
+  replace the diff file or the test output. A reviewer reads `git log` only
+  when the brief has no diff file. A standalone `my-review` or `my-security` run
   sends test results only when available.
 - On `NEEDS_CONTEXT` or `Verdict: Needs context`, supply the missing context,
   then resume that same lane under [Recovery](#recovery). After an

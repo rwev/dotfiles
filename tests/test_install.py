@@ -94,7 +94,7 @@ class InstallerTests(unittest.TestCase):
 
     def test_clean_and_idempotent(self):
         self.install('--tools=claude,opencode,copilot')
-        self.assertEqual(len(list((self.home / '.agents/skills').iterdir())), 15)
+        self.assertEqual(len(list((self.home / '.agents/skills').iterdir())), 16)
         for path in ['.claude/CLAUDE.md',
                      '.config/opencode/AGENTS.md', '.copilot/copilot-instructions.md']:
             text = (self.home / path).read_text()
@@ -166,6 +166,16 @@ class InstallerTests(unittest.TestCase):
         before = self.snapshot()
         self.install('--dry-run', '--tools=opencode,copilot')
         self.assertEqual(before, self.snapshot())
+
+    def test_agent_worktrees_are_ignored_once(self):
+        ignore = self.home / '.config/git/ignore'
+        self.install('--dry-run')
+        self.assertFalse(ignore.exists())
+        ignore.parent.mkdir(parents=True)
+        ignore.write_text('*.local')
+        self.install('--tools=universal')
+        self.install('--tools=universal')
+        self.assertEqual(ignore.read_text(), '*.local\n**/.claude/worktrees/\n')
 
     def test_harness_summary(self):
         hint = 'List excluded harnesses in --tools to install them, e.g. --tools='
@@ -240,7 +250,7 @@ class InstallerTests(unittest.TestCase):
             self.assertNotIn('## Subagent review context', body)
             shared_body = (ROOT / '.agents/agents' / (name + '.md')).read_text().split('---', 2)[2]
             self.assertTrue(body.endswith(shared_body.lstrip('\n')))
-        self.assertEqual(len(list((self.home / '.agents/skills').iterdir())), 15)
+        self.assertEqual(len(list((self.home / '.agents/skills').iterdir())), 16)
         self.assertFalse((grok / 'skills').exists())
         self.assertTrue((grok / 'statusline.sh').is_symlink())
         self.assertEqual((grok / 'statusline.sh').resolve(), ROOT / '.grok' / 'statusline.sh')
@@ -1195,7 +1205,7 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual((self.home / '.agents/backups/skills/my-test.bak/SKILL.md').read_text(),
                          'custom same-name skill')
         self.assertTrue(own_skill.is_symlink())
-        self.assertEqual(len(list((self.home / '.agents/skills').glob('my-*'))), 15)
+        self.assertEqual(len(list((self.home / '.agents/skills').glob('my-*'))), 16)
         self.assertFalse((self.home / '.agents/skills/my-ai-toolkit').exists())
         self.assertFalse(any(p.name.endswith('.bak') for p in (self.home / '.agents/skills').iterdir()))
 
@@ -1248,7 +1258,7 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual((outside / 'SKILL.md').read_text(), 'custom same-name skill')
         installed = {p.name for p in (ROOT / '.agents/skills').iterdir()} - {'my-ai-toolkit'}
         for root in [directory, self.home / '.agents/skills']:
-            self.assertEqual(len(list(root.iterdir())), 15)
+            self.assertEqual(len(list(root.iterdir())), 16)
             self.assertEqual({p.name for p in root.iterdir()}, installed)
 
     def test_zshrc_module_only(self):

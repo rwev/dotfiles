@@ -38,13 +38,19 @@ class GrokScriptTests(unittest.TestCase):
     def test_statusline_complete(self):
         self.assertEqual(self.run_script('statusline.sh', {
             'model': {'display_name': 'Grok', 'id': 'unused'}, 'effort': {'level': 'high'},
-            'workspace': {'current_dir': '/work/dotfiles', 'branch': 'topic'},
+            'workspace': {'current_dir': '/work/dotfiles', 'git_worktree': 'topic'},
             'context_window': {'used_percentage': 18}, 'cost': {'total_cost_usd': 0.12},
         }), 'Grok · high · dotfiles · topic · 18% ctx · $0.120')
 
+    def test_statusline_names_the_project_in_a_worktree(self):
+        self.assertEqual(self.run_script('statusline.sh', {
+            'workspace': {'current_dir': '/work/project/.claude/worktrees/fox', 'git_worktree': 'fox'},
+            'worktree': {'main_worktree_root': '/work/project'},
+        }), 'project · fox')
+
     def test_statusline_missing_fields_do_not_shift(self):
         self.assertEqual(self.run_script('statusline.sh', {
-            'effort': {'level': 'high'}, 'workspace': {'branch': 'topic'},
+            'effort': {'level': 'high'}, 'workspace': {'git_worktree': 'topic'},
             'context_window': {'used_percentage': 0},
         }), 'high · topic · 0% ctx')
         self.assertEqual(self.run_script('statusline.sh', {
@@ -55,7 +61,7 @@ class GrokScriptTests(unittest.TestCase):
     def test_statusline_wrong_type_parents_do_not_shift_valid_fields(self):
         payload = {
             'model': {'display_name': 'Grok'}, 'effort': {'level': 'high'},
-            'workspace': {'current_dir': '/work/dotfiles', 'branch': 'topic'},
+            'workspace': {'current_dir': '/work/dotfiles', 'git_worktree': 'topic'},
             'context_window': {'used_percentage': 18}, 'cost': {'total_cost_usd': 0.12},
         }
         expected = {
@@ -78,7 +84,7 @@ class GrokScriptTests(unittest.TestCase):
                 self.assertEqual(self.run_script('statusline.sh', payload), '')
         self.assertEqual(self.run_script('statusline.sh', {
             'model': {'display_name': 4}, 'effort': {'level': False},
-            'workspace': {'current_dir': [], 'branch': {}},
+            'workspace': {'current_dir': [], 'git_worktree': {}},
             'context_window': {'used_percentage': '18'}, 'cost': {'total_cost_usd': '0.12'},
         }), '')
 
@@ -97,7 +103,7 @@ class GrokScriptTests(unittest.TestCase):
         self.assertEqual(self.run_script('statusline.sh', {
             'model': {'display_name': 'Grok\nnext\x1b'},
             'workspace': {'current_dir': '/work/quote \' $HOME `touch sentinel`',
-                          'branch': 'topic\tname'},
+                          'git_worktree': 'topic\tname'},
         }), 'Grok next  · quote \' $HOME `touch sentinel` · topic name')
         self.assertFalse((self.path / 'sentinel').exists())
 

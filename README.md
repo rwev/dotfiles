@@ -227,7 +227,7 @@ does not create duplicate Grok skill links.
 | Source                                  | Purpose                                                        |
 | --------------------------------------- | -------------------------------------------------------------- |
 | `.agents/AGENTS.md`                     | Concise working rules, safety defaults, and verification.      |
-| `.agents/skills/my-*/SKILL.md`          | Fifteen installed workflows. `my-ai-toolkit` is repo-only.     |
+| `.agents/skills/my-*/SKILL.md`          | Sixteen installed workflows. `my-ai-toolkit` is repo-only.     |
 | `.agents/personas/my-humble-servant.md` | Plain Markdown persona body.                                   |
 | `.agents/agents/_my-*.md`               | Nine shared specialist instruction bodies.                     |
 | `.agents/references/orchestration.md`   | Shared scheduling, build-loop, and recovery rules.             |
@@ -239,7 +239,7 @@ does not create duplicate Grok skill links.
 | `.opencode/opencode.json`               | Existing permissions and neutral persona instruction path.     |
 | `.grok/templates/agents/`               | Native Grok specialist metadata, outside discovery.            |
 | `.grok/config.toml`                     | Grok runtime defaults and command statusline wiring.           |
-| `.grok/statusline.sh`                   | Model, effort, project, branch, context use, and session cost. |
+| `.grok/statusline.sh`                   | Model, effort, project, worktree, context, and session cost.   |
 
 Rules keep changes small, reuse existing code, require verification, and report
 failures honestly. Explicit user instructions override these personal defaults.
@@ -284,11 +284,11 @@ See
 [Grok configuration](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/26-config-reference.md)
 and [sandbox profiles](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/18-sandbox.md).
 
-The statusline shows available model, effort, project basename, branch,
+The statusline shows available model, effort, project basename, worktree,
 current context-use percentage, and positive session cost:
 
 ```text
-Grok · high · dotfiles · branch · 18% ctx · $0.120
+Grok · high · dotfiles · fix-login · 18% ctx · $0.120
 ```
 
 Missing values stay hidden; zero context use remains `0% ctx`. Cost is unknown
@@ -309,13 +309,14 @@ and makes no network requests. See
 | `my-deps`              | Explain a dependency and its uses.                             |
 | `my-explain`           | Explain code or a concept.                                     |
 | `my-plan`              | Explore and scope work before coding.                          |
-| `my-pr`                | Push the branch and open or update a pull request.             |
+| `my-pr`                | Open or update a pull request for the work in the worktree.    |
 | `my-research`          | Research a question and map the possibilities.                 |
 | `my-review`            | Review a diff with an independent reviewer.                    |
 | `my-security`          | Audit code with an independent reviewer.                       |
 | `my-test`              | Find and run the project's tests.                              |
 | `my-tidy`              | Clean the current diff without behavior changes.               |
 | `my-wip`               | Save work in a labeled stash.                                  |
+| `my-worktrees`         | List worktrees and remove the finished ones.                   |
 | `my-write`             | Write a document with isolated research, drafting, and review. |
 
 Use native invocation syntax: `/my-commit` in Claude, or ask the CLI to use
@@ -382,13 +383,60 @@ decision, stays away from risky areas, and has a check that proves it. The
 final report and the pull request say that nobody reviewed it. The full list
 is in [Small change](.agents/references/orchestration.md#small-change).
 
-Agents commit each completed unit of work without asking, on a feature
-branch, and run `my-pr` when the work is done. In `my-build`, the coordinator
+Agents commit each completed unit of work without asking, in the session's
+worktree, and run `my-pr` when the work is done. In `my-build`, the coordinator
 follows `my-commit` as soon as a task is `completed`. It does not wait for
 the other tasks. A later fix is a new task
 and gets its own commit. At the end, `my-build` runs `my-pr`, which pushes
 and opens or updates the pull request. The gate is
 [task-commit](.agents/references/orchestration.md#task-commit).
+
+### Worktrees
+
+Agents work in a [Git worktree](https://git-scm.com/docs/git-worktree), so
+sessions on the same project do not share a folder. One session gets one
+worktree, and its subagents share it.
+
+1. Start a session in the main checkout as usual, with `cld`, `grk`, or another
+   tool. Questions, reading, and planning happen there.
+2. Before its first edit, the session makes `.claude/worktrees/<task>` from the
+   newest code on the remote. It works, tests, and commits there.
+3. The session opens a pull request from the worktree. A separate piece of work
+   gets a new worktree.
+4. After the merge, say "clean up the worktrees" to an agent. You can also run
+   `bash ~/.agents/skills/my-worktrees/clean.sh`.
+
+This is a written rule in [`.agents/AGENTS.md`](.agents/AGENTS.md). No tool
+enforces it, except for sessions that you start in the `claude agents` screen.
+Claude Code itself moves those to a worktree. The `worktree-moves` eval checks
+that a session follows the rule. See [Evals](#evals).
+
+- To work in the main checkout, tell the agent to.
+- When you ask for work on changes that are not committed there, the agent moves
+  them to the worktree and tells you.
+- To resume a Claude session that made edits, use `cldr`, then Ctrl+W to list the
+  sessions of every worktree. `cldc` looks only in the current folder.
+- When you leave Claude, it can ask to keep or remove the worktree. Remove
+  deletes everything that is not in a pull request yet.
+- The Claude rule against reading `.env` starts at the session folder. From a
+  worktree, it does not cover the `.env` in the main checkout.
+
+A new worktree has tracked files only. For ignored files that a build needs, add
+a `.worktreeinclude` file to the project root. It uses `.gitignore` syntax.
+Claude copies the ignored files that match. In other tools, the rule tells the
+agent to copy them. An Android project usually needs this:
+
+```text
+local.properties
+debug.keystore
+```
+
+The cleanup removes a worktree only when its pull request is merged at the same
+commit. It keeps uncommitted files, later commits, and an ignored file that
+exists only there.
+
+The installer adds `**/.claude/worktrees/` to `~/.config/git/ignore`. Without
+that line, `git add .` in the main checkout stages the worktrees.
 
 ### Local overrides and migration
 
@@ -484,9 +532,11 @@ dry runs, local overrides, migration, backups, invalid JSON, and untouched
 runtime files. It also checks generated profiles and skill metadata.
 `tests/test_docs.py` checks schemas and tokens under `.agents/` against
 `terms.md`. The same file checks anchors, links, and skill-agent
-duplication. When `grok` is on `PATH`, the suite checks native
-discovery in isolated homes outside this repository. The check sends no model requests. Script tests use an isolated
-PATH and send no network requests.
+duplication. `tests/test_worktrees.py` checks the worktree command from the
+rules and the cleanup in throwaway repos. When `grok` is on `PATH`, the suite
+checks native discovery in isolated homes outside this repository. The check
+sends no model requests. Script tests use an isolated PATH and send no network
+requests.
 
 Check native discovery after installation:
 
@@ -494,8 +544,8 @@ Check native discovery after installation:
 - Copilot: inspect `/instructions`, `copilot skill list`, and custom agents.
 - Grok: run `grok inspect --json` to inspect instructions, skills, and agents.
 
-The suite is 107 tests. When `grok` is on `PATH`, native discovery checks the
-nine specialist definitions and the fifteen installed skills in isolated
+The suite is 119 tests. When `grok` is on `PATH`, native discovery checks the
+nine specialist definitions and the sixteen installed skills in isolated
 homes. It sends no model requests. `my-ai-toolkit` stays undiscovered. Active
 instructions contain one rules body and one persona when the Claude adapter
 is also installed. The check covers the default home and a custom
@@ -510,7 +560,7 @@ suite does not launch OpenCode or Copilot.
 
 ### Evals
 
-`tests/evals/` holds eleven fixed tasks across the skills. `run.py` runs them
+`tests/evals/` holds twelve fixed tasks across the skills. `run.py` runs them
 headless on one harness, each in a throwaway copy of a fixture or a clone of
 this repo. It appends one JSON line per task: wall time, turns, cost and
 token usage when the harness reports them, subagent lane count, and an
@@ -519,7 +569,9 @@ optional check result. The unittest suite does not run them.
 `security-calc` and `review-median` each hold a planted problem: an unsafe
 `eval`, and a `median` that does not sort. The check passes only when the
 report cites the planted lines and does not approve the code. `build-small`
-passes only when the fix works, is committed, and used no subagent. `run.py`
+passes only when the fix works, is committed, and used no subagent. `worktree-moves`
+passes only when the fix is committed in a worktree and the main checkout did not
+change. `run.py`
 exits with status 1 when any check fails.
 
 Install the agents first, then:
