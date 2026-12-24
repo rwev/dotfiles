@@ -38,7 +38,10 @@ for `NEEDS_CONTEXT`, `BLOCKED`, `DONE_WITH_CONCERNS`, and
    fan-out to map target code, callers, and test seams. Resolve only
    high-importance, high-rework decisions with the user. Then write the
    compact task list (`ID | goal | depends | owned paths | test seams`)
-   from the plan, or from the explorer output.
+   from the plan, or from the explorer output. Cut the tasks per
+   [Task shape](~/.agents/references/orchestration.md#task-shape), and add the
+   [check mode](~/.agents/references/orchestration.md#check-mode) and the test
+   commands.
 2. **Approve** — Show that task list and get go-ahead before product edits.
    Commit each completed task. Follow
    [my-commit](~/.agents/skills/my-commit/SKILL.md) and
@@ -48,30 +51,31 @@ for `NEEDS_CONTEXT`, `BLOCKED`, `DONE_WITH_CONCERNS`, and
    [worktree](~/.agents/AGENTS.md#worktree) and work there from now on. Note
    pre-existing changes. Follow
    [tests-pass](~/.agents/references/orchestration.md#tests-pass).
-4. **Implement** — Dispatch `_my-implementer` for tasks whose
-   dependencies are `completed`, in dependency order under
-   [Scheduling](~/.agents/references/orchestration.md#scheduling).
+4. **Implement** — Dispatch one `_my-implementer` for each task that is
+   [unlocked](~/.agents/references/orchestration.md#unlock), all together,
+   under [Scheduling](~/.agents/references/orchestration.md#scheduling).
 5. **Freeze** — When a task's writer stops, freeze its diff to a
    [diff file](~/.agents/references/orchestration.md#review-brief).
-   Get its `targeted tests` result per
-   [tests-reuse](~/.agents/references/orchestration.md#tests-reuse). That
-   result goes in the review brief.
+   In `per-task` mode, get its `targeted tests` result per
+   [tests-reuse](~/.agents/references/orchestration.md#tests-reuse). In
+   `batch` mode, follow
+   [batch-check](~/.agents/references/orchestration.md#batch-check).
 6. **Review** — As soon as a task is frozen, dispatch a fresh
-   `_my-reviewer` once for its diff. Do not wait for other tasks. Review
-   every task in this loop. Then follow
+   `_my-reviewer` once for its diff. Do not wait for other tasks or for a
+   `batch check`. Review every task in this loop. Then follow
    [review-pass](~/.agents/references/orchestration.md#review-pass).
 7. **Commit** — Follow
    [task-commit](~/.agents/references/orchestration.md#task-commit)
    as soon as the task is completed. Do not wait for the other tasks.
-8. **Full tests** — Once all tasks are `completed`, follow
-   [full-suite](~/.agents/references/orchestration.md#full-suite).
-9. **Final review** — Skip this step when the build has one task. Otherwise
-   review the full range over the union of task-owned paths (base is the
-   commit before the first task; split via
-   [Parallel fan-out](~/.agents/references/orchestration.md#parallel-fan-out)
-   when broad). A fix from this pass is a new task. Run steps 4 to 7
-   for it, then follow
-   [full-suite](~/.agents/references/orchestration.md#full-suite).
+8. **Final review** — Skip this step when the build has one task, or when no
+   task uses an interface that another task adds or changes. Otherwise
+   dispatch a fresh reviewer on the full range (base is the commit before the
+   first task). Limit it to how the tasks fit together: the shared interfaces
+   and their callers. Each diff already had its own review. A fix from this
+   pass is a new task. Run steps 4 to 7 for it. Do not repeat this step.
+9. **Full tests** — Follow
+   [full-suite](~/.agents/references/orchestration.md#full-suite). It comes
+   last, so that it runs once on the final code.
 10. **Pull request** — Run [my-pr](~/.agents/skills/my-pr/SKILL.md). It
     opens or updates the pull request. Do not ask.
 
@@ -81,7 +85,8 @@ for `NEEDS_CONTEXT`, `BLOCKED`, `DONE_WITH_CONCERNS`, and
   (target code, callers, or test seams).
 - `_my-implementer`: task requirements (goal and decisions), test seams,
   global constraints, approval status, relevant findings, owned paths,
-  resource limits, and notice that peers exist.
+  the `check mode` and test command, resource limits, and notice that peers
+  exist.
 - `_my-reviewer`: pass the
   [review brief](~/.agents/references/orchestration.md#review-brief).
 

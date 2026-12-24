@@ -372,6 +372,18 @@ off a `## Plan` block in the conversation. `my-build` uses that block when it
 is for this task, or writes the same compact task list itself. It does not
 start `my-plan`. `my-research` hands off its answer block in the conversation.
 
+`my-build` runs tasks in parallel and keeps test runs few:
+
+- The plan cuts tasks so that most can start together.
+- A dependent task starts when the tests of its dependencies pass. It does not
+  wait for their reviews.
+- When parallel test runs would collide, or compile half-written code, the
+  coordinator runs one batch for all changed tasks.
+- The full suite runs once, after the final review.
+
+The rules are in [Task shape](.agents/references/orchestration.md#task-shape)
+and [Checks](.agents/references/orchestration.md#checks).
+
 `my-plan`, `my-research`, `my-build`, `my-security`, `my-review`, and
 `my-write` check required capabilities before work.
 They stop as unsupported when their required subagents or roles are absent.
@@ -544,7 +556,7 @@ Check native discovery after installation:
 - Copilot: inspect `/instructions`, `copilot skill list`, and custom agents.
 - Grok: run `grok inspect --json` to inspect instructions, skills, and agents.
 
-The suite is 119 tests. When `grok` is on `PATH`, native discovery checks the
+The suite is 120 tests. When `grok` is on `PATH`, native discovery checks the
 nine specialist definitions and the sixteen installed skills in isolated
 homes. It sends no model requests. `my-ai-toolkit` stays undiscovered. Active
 instructions contain one rules body and one persona when the Claude adapter

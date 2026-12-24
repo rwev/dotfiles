@@ -34,6 +34,47 @@ Leave this path when a line stops holding, or when the check or the full
 suite still fails after one fix. Then run the build loop from its first step,
 and pass on what you changed so far.
 
+## Task shape
+
+Cut the work so that most tasks can start together.
+
+- Split by owned paths. When two tasks must write the same file, merge them.
+- Give all edits to a shared file, such as a registry, an export list, or a
+  lockfile, to one task.
+- Write each interface that two tasks share in the plan's decisions, with its
+  exact names and types. Then both sides can be written together.
+- Add a dependency only when a task cannot be written or checked without the
+  other task's code. A preferred order is not a dependency.
+- When the tasks form a chain, cut them again. Keep a chain only when each link
+  is a real dependency.
+- Do not split for its own sake. Each task costs a writer and a reviewer, so
+  merge a tiny task into the one that needs it.
+
+## Checks
+
+A test run or a compile is often the slowest step. Do not repeat one that can
+tell you nothing new.
+
+- <a id="check-mode"></a>Pick one `check mode` for the build:
+  - `per-task`: each implementer runs its own `targeted tests`. Use it when
+    these runs are quick, and parallel runs cannot block or break each other.
+    Use it also for a task that runs alone, such as a one-task build or a
+    late fix.
+  - `batch`: implementers run no test and no compile. Use it when the tests
+    compile code that peers are changing, share a build directory or another
+    resource, or are heavy.
+- <a id="batch-check"></a>In `batch` mode, the `coordinator` runs a
+  `batch check`: one command with the `targeted tests` of every task that
+  changed since the last one. Run it when no writer is running, because
+  half-written code breaks the compile for all.
+  - Give each failure to the task that owns it, in the same fix pass as its
+    review findings.
+  - Fixed tasks join the next `batch check`. Do not run one per fix.
+  - When a task fails its second `batch check`, give it one more fix pass. When
+    it fails a third, stop and report.
+- Do not run a separate build, typecheck, or lint for a task. The
+  [full suite](#full-suite) covers them.
+
 ## Build loop detail
 
 - Before you dispatch a writer: make the session's
@@ -49,24 +90,30 @@ and pass on what you changed so far.
   resume the same agent.
 - Freeze a task's diff to a diff file when its writer stops. Review only
   that frozen diff. See [review brief](#review-brief).
-- <a id="tests-reuse"></a>When a writer stops, use its `Tests:` line as the
-  `targeted tests` result if no path in its `Files:` changed after it
-  stopped. Otherwise run the `targeted tests` once.
+- <a id="tests-reuse"></a>In `per-task` mode, when a writer stops, use its
+  `Tests:` line as the `targeted tests` result if no path in its `Files:`
+  changed after it stopped. Otherwise run the `targeted tests` once. In either
+  mode, keep the earlier result when a fix pass changed only comments or docs.
 - <a id="review-pass"></a>Run one reviewer pass per task. On `Needs fixes`,
   send the Critical/Important findings to the same implementer once. Get
   the `targeted tests` result for that fix pass per
-  [tests-reuse](#tests-reuse). Do not re-review.
-  If those tests fail, stop and report. When no Critical or Important
-  finding exists, skip the fix pass.
+  [tests-reuse](#tests-reuse), or from the next [batch check](#batch-check).
+  Do not re-review. If those tests fail in `per-task` mode, stop and report.
+  When no Critical or Important finding and no test failure exists, skip the
+  fix pass.
 - <a id="completed"></a>A task is `completed` when its review pass and its
   fix pass are done and its `targeted tests` pass.
 - <a id="task-commit"></a>Only the `coordinator` commits. When a task is
   `completed`, follow
   [my-commit](~/.agents/skills/my-commit/SKILL.md) for that task alone.
   Stage the fix pass's `Files:` if present, else the implementer's
-  `Files:`. Commit it before you commit another task.
-- <a id="full-suite"></a>After all tasks are `completed`, run the full suite
-  once. If it fails, dispatch one new fix task through implement,
+  `Files:`. Commit it before you commit another task. Commit a task after the
+  tasks that it depends on.
+- <a id="full-suite"></a>After all tasks are `completed` and the final review
+  is done, run the full suite once: all tests, plus the project's build,
+  typecheck, and lint when the tests do not cover them. When the last
+  `targeted tests` run already did all of this on the same tree, use that
+  result. If the full suite fails, dispatch one new fix task through implement,
   [review-pass](#review-pass), and `targeted tests`, then run the full suite
   once more. If it still fails, stop and report. Do not start another fix
   task.
@@ -74,14 +121,25 @@ and pass on what you changed so far.
 ## Scheduling
 
 - Parallelize only distinct, independent work.
+- Dispatch every task that can start in one message. When a task unlocks
+  others, dispatch them at once. Do not wait for the rest of the group.
 - Before dispatch, know each task ID, goal, dependencies, real write paths
   (including generated files and fixtures), read dependencies, and shared
   resources. Include Git index/HEAD, lockfiles, caches/build dirs, databases,
   services, or ports when relevant.
-- <a id="shared-resources"></a>Start a task only when its dependencies are
-  `completed`. Prove no write/write or write/read conflicts or overlapping
-  mutable resource use.
-  Otherwise serialize.
+- <a id="unlock"></a>Start a dependent when the writers of its dependencies
+  have stopped and their `targeted tests` pass. Do not wait for their reviews
+  or commits.
+  - When the dependent writes a path that a dependency owns, wait until that
+    dependency is `completed`.
+  - When a fix pass changes an interface that a started dependent uses, resume
+    the dependent with that change when it stops. Review it after that.
+  - A dependent may read a dependency's files during that fix pass. When its
+    tests fail in those files, run them again after the fix pass stops.
+- <a id="shared-resources"></a>Start a task only when it is
+  [unlocked](#unlock). Prove no write/write or write/read conflicts or
+  overlapping mutable resource use, except the reads that [unlock](#unlock)
+  allows. Otherwise serialize.
   Unresolved ownership or unapproved dependencies also require serialization.
 - Give each agent its ownership limits. Say it is not alone and must not
   overwrite or revert peer changes. Reassign expanded scope only after the
@@ -93,16 +151,14 @@ and pass on what you changed so far.
   checkout, reset, or stash.
 - Scope task diffs to owned product paths and supplied context, not peer work.
 - Tests can write resources. Parallel `targeted tests` need safe inputs and
-  resources, or isolation. When none can be identified, the task runs none
-  and relies on the full suite. The Freeze result of
-  `targeted tests` goes in the review brief. The
-  coordinator runs the full suite once, serially, after all tasks are
-  `completed`. Do not skip checks. Follow
-  [full-suite](#full-suite) when that run fails.
-- Start a review when its task's writer stops. Do not wait for other tasks.
-  Unlock a dependent only when its dependencies are `completed`. Apply the
-  same claims and test run to the fix pass. Never overlap a review with
-  writers on its evidence.
+  resources, or isolation. Without them, use `batch` mode. When no
+  `targeted tests` can be identified, the task runs none and relies on the
+  full suite. The `targeted tests` result goes in the review brief. In `batch`
+  mode, write "deferred" there instead. The coordinator runs the
+  [full suite](#full-suite) serially. Do not skip checks.
+- Start a review when its task's writer stops. Do not wait for other tasks or
+  for a `batch check`. Apply the same claims to the fix pass. Never overlap a
+  review with writers on its evidence.
 
 ## Parallel fan-out
 

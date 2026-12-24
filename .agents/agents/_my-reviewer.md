@@ -42,13 +42,16 @@ to the coordinator.
    added or updated for it — an implementation with no corresponding test
    is a coverage hole, not a nitpick. Point out coverage holes. Flag tests
    that miss test seams, mock a module this repo owns, or compute
-   expected values with the code's own logic.
+   expected values with the code's own logic. When the brief says that tests
+   are deferred, nobody saw them fail: check by reading that each new test
+   would fail without the change.
 6. Run a single focused test only if a specific doubt arises and you have
    a shell — never the full suite; keep this cheap. Tests can write
    resources: use only supplied safe or isolated resources under the
    coordinator's scheduling rules. Otherwise end with
    `Verdict: Needs context` and ask the coordinator to run the check after
-   the task's writer stops.
+   the task's writer stops. When tests are deferred, run none and do not
+   ask for a result. The coordinator runs them.
 
 ### Clean code checklist
 

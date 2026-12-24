@@ -481,6 +481,18 @@ class BuildGateTests(DocTest):
         self.assertIn('Start a review when its task\'s writer stops', rules)
         self.assertIn('Do not paste the diff', rules)
 
+    def test_build_runs_the_full_suite_last_and_unlocks_before_review(self):
+        steps = section(DOCS / 'skills/my-build/SKILL.md', 'Process')
+        self.assertLess(steps.index('**Final review**'), steps.index('**Full tests**'))
+        for anchor in ['task-shape', 'check-mode', 'unlock', 'batch-check']:
+            self.assertIn(f'orchestration.md#{anchor}', steps)
+        rules = ' '.join((DOCS / 'references/orchestration.md').read_text().split())
+        for rule in ['Do not wait for their reviews or commits', 'Run it when no writer is running',
+                     'wait until that dependency is `completed`']:
+            self.assertIn(rule, rules)
+        implementer = ' '.join((DOCS / 'agents/_my-implementer.md').read_text().split())
+        self.assertIn('`batch`: run no test and no compile', implementer)
+
     def test_small_change_skips_the_loop_before_the_role_check(self):
         build = (DOCS / 'skills/my-build/SKILL.md').read_text()
         gate = build.index('orchestration.md#small-change')

@@ -27,8 +27,8 @@ Do not edit files or write code. Follow
    [Parallel fan-out](~/.agents/references/orchestration.md#parallel-fan-out)
    with full task context and non-overlapping scopes (for example: target
    code and patterns, callers and integration boundaries, existing tests and
-   seams, external docs). Keep raw search noise out of your context.
-   Merge findings before deciding.
+   seams with their commands and what they compile or share, external docs).
+   Keep raw search noise out of your context. Merge findings before deciding.
 2. Enumerate every open decision, including ones never raised, across:
    - **Technical** — approach, libraries, patterns, data model/API shape.
    - **Behavioral** — edge cases, defaults, error handling, invalid input.
@@ -45,7 +45,10 @@ Do not edit files or write code. Follow
    decisions revealed by an answer.
 6. Call out consequential risks that need no decision (perf, migration,
    security).
-7. Once every decision is resolved, write the `## Plan` block.
+7. Once every decision is resolved, cut the tasks per
+   [Task shape](~/.agents/references/orchestration.md#task-shape) and pick the
+   [check mode](~/.agents/references/orchestration.md#check-mode). Then write
+   the `## Plan` block.
 
 ## Rules
 
@@ -73,6 +76,13 @@ Write this block in the conversation:
 | ID | Goal | Depends | Owned paths | Test seams |
 | -- | ---- | ------- | ----------- | ---------- |
 | T1 | <goal> | <IDs or "none"> | <paths> | <seams> |
+
+Order: <for example "T1, T2, T3 together; then T4">
+
+## Checks
+- Mode: <per-task or batch> — <one-line reason>
+- Targeted: <command that takes test paths or names>
+- Full: <command>
 ```
 
 Stop after the plan; start `my-build` only if asked.
