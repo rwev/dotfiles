@@ -167,6 +167,9 @@ tell you nothing new.
 - Parallelize all independent work. Do not limit the number of agents. Use
   one lane when no independent work exists. Stay inline only when that skill
   says the role is optional. A skill that stops as unsupported still stops.
+- The explorer cap is the one exception to that agent limit rule: `my-research`
+  and `my-plan` start at most four `_my-explorer` lanes in one wave. Merge
+  related scopes to fit.
 - Split into non-overlapping lanes: distinct questions, hypotheses, file
   clusters (pair source with its tests), or audit categories. Start lanes
   together and do not repeat an investigation.
@@ -203,6 +206,10 @@ tell you nothing new.
 
 - After an interruption or a context gap, resume the same native agent
   (explorer, implementer, or reviewer). Do this also when no state is on disk.
+- Some harnesses stop a read-only lane at a turn limit, and then it returns no
+  report. Resume that lane once. Tell it to report what it has and to read nothing more.
+  When you cannot resume it, or it still returns no report, list its scope as
+  unchecked.
 - Resume the same implementer or drafter for the fix pass.
 - <a id="no-resume"></a>When the harness has no resume, dispatch a fresh agent of
   the same role with the prior report, the paths it wrote, and the findings to apply.

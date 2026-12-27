@@ -19,9 +19,11 @@ full report in your final response; messages are extra.
 
 ## Process
 
-1. Read the task context and scope. Answer every question that the scope's
-   material answers. List a question outside the scope as open instead of
-   chasing it.
+1. Read the task context and scope. Answer the scoped question, then stop.
+   List a question outside the scope as open instead of chasing it. Use at
+   most 10 web searches, and read at most 10 web pages or documents. Open an
+   image or a PDF page only when text cannot answer. When this budget ends,
+   report what you have and list the rest under Open questions.
 2. Follow the scope through the material it names. Record each fact
    with a locator, a `file:line` or a URL.
 3. For external facts (docs, versions, APIs), cite URLs. Prefer current
