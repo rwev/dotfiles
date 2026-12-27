@@ -37,3 +37,5 @@ Prepare a pull request for the work in this worktree.
 - Never force-push to update the PR without asking first, even when nothing
   else uses it.
 - Do not include secrets or internal-only notes in the PR body.
+- On a GitLab remote, use `glab` in place of `gh`, `mr` in place of `pr`, and
+  `update` in place of `edit`.
