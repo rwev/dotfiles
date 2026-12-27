@@ -227,7 +227,7 @@ does not create duplicate Grok skill links.
 | Source                                  | Purpose                                                        |
 | --------------------------------------- | -------------------------------------------------------------- |
 | `.agents/AGENTS.md`                     | Concise working rules, safety defaults, and verification.      |
-| `.agents/skills/my-*/SKILL.md`          | Sixteen installed workflows. `my-ai-toolkit` is repo-only.     |
+| `.agents/skills/my-*/SKILL.md`          | Seventeen installed workflows. `my-ai-toolkit` is repo-only.   |
 | `.agents/personas/my-humble-servant.md` | Plain Markdown persona body.                                   |
 | `.agents/agents/_my-*.md`               | Nine shared specialist instruction bodies.                     |
 | `.agents/references/orchestration.md`   | Shared scheduling, build-loop, and recovery rules.             |
@@ -318,6 +318,7 @@ and makes no network requests. See
 | `my-debug`             | Diagnose a failure without applying a fix.                     |
 | `my-deps`              | Explain a dependency and its uses.                             |
 | `my-explain`           | Explain code or a concept.                                     |
+| `my-pickup-ticket`     | Take one ticket through triage to one pull request.            |
 | `my-plan`              | Explore and scope work before coding.                          |
 | `my-pr`                | Open or update a pull request for the work in the worktree.    |
 | `my-research`          | Research a question and map the possibilities.                 |
@@ -382,6 +383,9 @@ sandbox.
 off a `## Plan` block in the conversation. `my-build` uses that block when it
 is for this task, or writes the same compact task list itself. It does not
 start `my-plan`. `my-research` hands off its answer block in the conversation.
+
+`my-pickup-ticket` starts from a ticket. It picks the lightest route through
+these skills, and holds the ticket to one worktree and one pull request.
 
 `my-build` runs tasks in parallel and keeps test runs few:
 
@@ -568,7 +572,7 @@ Check native discovery after installation:
 - Grok: run `grok inspect --json` to inspect instructions, skills, and agents.
 
 The suite is 121 tests. When `grok` is on `PATH`, native discovery checks the
-nine specialist definitions and the sixteen installed skills in isolated
+nine specialist definitions and the seventeen installed skills in isolated
 homes. It sends no model requests. `my-ai-toolkit` stays undiscovered. Active
 instructions contain one rules body and one persona when the Claude adapter
 is also installed. The check covers the default home and a custom
