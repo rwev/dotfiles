@@ -260,9 +260,19 @@ bare commands too, because Grok and older Claude builds do not match
 asks in `bypassPermissions` or always-approve mode, which is the Grok default
 here (checked on Grok 1.0.106). Use a `deny` rule there for a hard block.
 
-Existing model, reasoning, permission, memory, plugin, and UI defaults stay in
-place. Copilot keeps vendor runtime defaults. The installer adds no
-authentication or model configuration for it.
+The model, permission, memory, plugin, and UI defaults stay in place. Claude
+settings do not set a reasoning effort. Copilot keeps vendor runtime defaults.
+The installer adds no authentication or model configuration for it.
+
+Claude settings also control these behaviors:
+
+- `claude -p` waits up to 30 minutes for background subagents. The Claude Code
+  default is 10 minutes.
+- `sandbox.allowUnsandboxedCommands` is `false`. This takes effect only when the
+  sandbox can run. On Linux, the sandbox needs `bubblewrap` and `socat`. The
+  installer does not install them.
+- With the sandbox active, list each command that must leave it in
+  `sandbox.excludedCommands`.
 
 ### Grok runtime
 
@@ -337,6 +347,7 @@ OpenCode roles deny the `subagent` action, so
 they cannot spawn an editing subagent. OpenCode starts from an allow-all
 policy, so a role keeps web access unless its template denies it. The
 explorer template also allows `webfetch`.
+The Claude explorer runs on Sonnet at medium effort, with a limit of 30 turns.
 Claude and Copilot security reviewers get web tools for CVE checks.
 The Grok security reviewer lists `web_search` and `web_fetch`.
 Grok reviewer and security-reviewer profiles omit shell and
@@ -556,7 +567,7 @@ Check native discovery after installation:
 - Copilot: inspect `/instructions`, `copilot skill list`, and custom agents.
 - Grok: run `grok inspect --json` to inspect instructions, skills, and agents.
 
-The suite is 120 tests. When `grok` is on `PATH`, native discovery checks the
+The suite is 121 tests. When `grok` is on `PATH`, native discovery checks the
 nine specialist definitions and the sixteen installed skills in isolated
 homes. It sends no model requests. `my-ai-toolkit` stays undiscovered. Active
 instructions contain one rules body and one persona when the Claude adapter

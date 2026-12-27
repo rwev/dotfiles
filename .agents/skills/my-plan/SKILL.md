@@ -23,12 +23,14 @@ Do not edit files or write code. Follow
 
 ## Process
 
-1. Dispatch `_my-explorer` lanes in parallel per
+1. When a `## Answer` block for this task is in the conversation, reuse its
+   findings and cover only the gaps. Dispatch `_my-explorer` lanes for what is
+   not yet covered, in parallel per
    [Parallel fan-out](~/.agents/references/orchestration.md#parallel-fan-out)
-   with full task context and non-overlapping scopes (for example: target
-   code and patterns, callers and integration boundaries, existing tests and
-   seams with their commands and what they compile or share, external docs).
-   Keep raw search noise out of your context. Merge findings before deciding.
+   with full task context and non-overlapping scopes. First map how the task's
+   area works today (for example: target code and patterns, callers and
+   integration boundaries, external facts). Leave tests for step 7. Keep raw
+   search noise out of your context. Merge findings before deciding.
 2. Enumerate every open decision, including ones never raised, across:
    - **Technical** — approach, libraries, patterns, data model/API shape.
    - **Behavioral** — edge cases, defaults, error handling, invalid input.
@@ -42,10 +44,15 @@ Do not edit files or write code. Follow
    reason, plus realistic alternatives and trade-offs.
 5. Batch questions in the native question tool (recommendation first), else
    in conversation, and wait for answers. Ask any follow-on high-bar
-   decisions revealed by an answer.
+   decisions revealed by an answer. When no user can answer (an unattended
+   run), do not wait. Print each blocking question with its recommendation and
+   alternatives, then the risks and findings so far. End without a `## Plan`
+   block.
 6. Call out consequential risks that need no decision (perf, migration,
    security).
-7. Once every decision is resolved, cut the tasks per
+7. Once every decision is resolved, dispatch `_my-explorer` lanes to map the
+   tests, seams, and their commands for the chosen approach only, with what
+   they compile or share. Then cut the tasks per
    [Task shape](~/.agents/references/orchestration.md#task-shape) and pick the
    [check mode](~/.agents/references/orchestration.md#check-mode). Then write
    the `## Plan` block.
