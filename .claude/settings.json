@@ -36,6 +36,9 @@
     ]
   },
   "model": "opusplan",
+  "env": {
+    "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS": "1800000"
+  },
   "worktree": {
     "baseRef": "fresh"
   },
@@ -48,6 +51,7 @@
   "outputStyle": "my-humble-servant",
   "sandbox": {
     "enabled": true,
+    "allowUnsandboxedCommands": false,
     "credentials": {
       "files": [
         {
@@ -61,7 +65,6 @@
       ]
     }
   },
-  "effortLevel": "high",
   "awaySummaryEnabled": true,
   "askUserQuestionTimeout": "10m",
   "autoUpdatesChannel": "latest",

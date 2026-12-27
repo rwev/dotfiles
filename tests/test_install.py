@@ -392,6 +392,13 @@ class InstallerTests(unittest.TestCase):
         for rule in ['Read(~/.ssh/**)', 'Read(~/.aws/**)']:
             self.assertIn(rule, settings['permissions']['deny'])
 
+    def test_claude_headless_run_settings(self):
+        self.install('--tools=claude')
+        settings = json.loads((self.home / '.claude/settings.json').read_text())
+        self.assertEqual(settings.get('env'), {'CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS': '1800000'})
+        self.assertIs(settings['sandbox'].get('allowUnsandboxedCommands'), False)
+        self.assertNotIn('effortLevel', settings)
+
     def test_grok_multiline_deny_insertion(self):
         grok = self.home / '.grok'
         grok.mkdir()
@@ -864,6 +871,15 @@ class InstallerTests(unittest.TestCase):
             claude_tools = set(claude['tools'].split(', '))
             copilot_tools = set(json.loads(copilot['tools']))
             self.assertNotIn('TodoWrite', claude_tools)
+            if role == 'explorer':
+                self.assertEqual({key: claude.get(key) for key in ['model', 'effort', 'maxTurns']},
+                                 {'model': 'sonnet', 'effort': 'medium', 'maxTurns': '30'})
+                for path in ['.config/opencode/agents/_my-explorer.md',
+                             '.copilot/agents/_my-explorer.agent.md',
+                             '.grok/agents/_my-explorer.md']:
+                    text = (self.home / path).read_text()
+                    for value in ['model: sonnet', 'effort:', 'maxTurns:']:
+                        self.assertNotIn(value, text)
             if role == 'checker':
                 self.assertIn('WebFetch', claude_tools)
                 self.assertNotIn('WebSearch', claude_tools)
