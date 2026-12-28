@@ -1,0 +1,338 @@
+"""Run the Claude issue runner against fake claude and gh commands."""
+import fcntl
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import tempfile
+import time
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+RUNNER = ROOT / '.claude/claude-issue-runner.sh'
+URL = 'https://github.com/acme/widget/issues/7'
+PR = 'https://github.com/acme/widget/pull/8'
+
+# Each call takes the next numbered reply and records its arguments, folder, and prompt.
+FAKE_CLAUDE = r'''#!/bin/bash
+n=$(( $(ls "$FAKE" | grep -c '\.args$') + 1 ))
+printf '%s\n' "$@" > "$FAKE/$n.args"
+pwd -P > "$FAKE/$n.cwd"
+printf '%s' "$CLAUDE_CODE_SUBAGENT_MODEL" > "$FAKE/$n.subagent"
+cat > "$FAKE/$n.prompt"
+[[ ! -f "$FAKE/$n.sh" ]] || source "$FAKE/$n.sh"
+cat "$FAKE/$n.reply"
+exit "$(cat "$FAKE/$n.exit")"
+'''
+
+# The real issue query gives no pull request state, so neither does this one.
+FAKE_GH = r'''#!/bin/bash
+[[ ! -f "$FAKE/gh-fails" ]] || { echo 'gh: offline' >&2; exit 1; }
+case "$1 $2" in
+  'issue view') printf '%s' "$FAKE_LINKED" | jq -r "${@: -1}" ;;
+  'pr view') printf '{"state":"%s"}' "$FAKE_PR_STATE" | jq -r "${@: -1}" ;;
+  'repo clone') git clone -q "$FAKE/../origin.git" "$4" ;;
+  *) exit 9 ;;
+esac
+'''
+
+
+class IssueRunnerTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix='issue-runner-')
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name).resolve()
+        self.sessions = self.path / 'sessions'
+        self.fake = self.path / 'fake'
+        self.base = self.path / 'work/widget'
+        for folder in [self.sessions, self.fake, self.path / 'bin', self.path / 'work']:
+            folder.mkdir()
+        for name, body in [('claude', FAKE_CLAUDE), ('gh', FAKE_GH)]:
+            (self.path / 'bin' / name).write_text(body)
+            (self.path / 'bin' / name).chmod(0o755)
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith(('CLAUDE', 'GIT_'))}
+        self.env.update({
+            'PATH': f"{self.path / 'bin'}:{os.environ['PATH']}", 'HOME': str(self.path),
+            'CLAUDE_BIN': str(self.path / 'bin/claude'), 'CLAUDE_SESSIONS_DIR': str(self.sessions),
+            'CLAUDE_WORKSPACE_DIR': str(self.path / 'work'), 'FAKE': str(self.fake),
+            'FAKE_PR_STATE': 'OPEN',
+            'FAKE_LINKED': json.dumps({'closedByPullRequestsReferences': [{'number': 8, 'url': PR}]}),
+            'GIT_AUTHOR_NAME': 't', 'GIT_AUTHOR_EMAIL': 't@example.com',
+            'GIT_COMMITTER_NAME': 't', 'GIT_COMMITTER_EMAIL': 't@example.com',
+        })
+        self.git('init', '-q', '-b', 'main', 'seed')
+        self.git('-C', 'seed', 'commit', '-q', '--allow-empty', '-m', 'one')
+        self.git('clone', '-q', '--bare', 'seed', 'origin.git')
+        self.git('clone', '-q', 'origin.git', str(self.base))
+        self.meta = self.sessions / 'acme--widget-7.json'
+
+    def git(self, *args):
+        return subprocess.run(['git', *args], cwd=self.path, env=self.env, check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def reply(self, number=1, raw=None, exit_code=0, script=None, **fields):
+        result = {'type': 'result', 'is_error': False, 'stop_reason': 'end_turn', 'result': 'Done.', **fields}
+        (self.fake / f'{number}.reply').write_text(json.dumps(result) if raw is None else raw)
+        (self.fake / f'{number}.exit').write_text(str(exit_code))
+        if script:
+            (self.fake / f'{number}.sh').write_text(script)
+
+    def run_runner(self, *args, code=0):
+        result = subprocess.run(['bash', str(RUNNER), *args], env=self.env, cwd=self.path,
+                                capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+        return result
+
+    def fresh(self, *args, code=0):
+        return self.run_runner('--repo', 'acme/widget', '--issue', '7', *args, code=code)
+
+    def resume(self, *args, code=0):
+        return self.run_runner('--resume', str(self.meta), *args, code=code)
+
+    def saved(self):
+        return json.loads(self.meta.read_text())
+
+    def call(self, number, kind):
+        return (self.fake / f'{number}.{kind}').read_text()
+
+    def add_worktree(self):
+        worktree = self.path / 'widget-7'
+        self.git('-C', str(self.base), 'worktree', 'add', '-q', str(worktree))
+        return worktree
+
+    def test_open_linked_pull_request_is_done(self):
+        self.reply(result='Route: my-build')
+        out = self.fresh('--instructions', 'Keep it small').stdout
+        self.assertIn('STATUS=COMPLETED REPO=acme/widget ISSUE=#7', out)
+        self.assertIn(f'PR_URL={PR}', out)
+        self.assertIn('Route: my-build', out)
+        saved = self.saved()
+        self.assertEqual((saved['status'], saved['repo'], saved['issue'], saved['pr_url']),
+                         ('completed', 'acme/widget', 7, PR))
+        args = self.call(1, 'args').splitlines()
+        self.assertEqual(args[args.index('--model') + 1], 'opus')
+        self.assertEqual(args[args.index('--effort') + 1], 'high')
+        self.assertEqual(args[args.index('--session-id') + 1], saved['session_id'])
+        self.assertEqual(args[args.index('--output-format') + 1], 'json')
+        self.assertIn('--dangerously-skip-permissions', args)
+        self.assertEqual(self.call(1, 'subagent'), 'sonnet')
+        prompt = self.call(1, 'prompt')
+        self.assertTrue(prompt.startswith(f'/my-pickup-ticket {URL}\n'))
+        for text in ['Driver instructions:\nKeep it small', 'Unattended run: no user can answer questions.',
+                     'OPEN_QUESTIONS:', 'Never merge the pull request.', 'issue #7 once']:
+            self.assertIn(text, prompt)
+
+    def test_no_open_pull_request_is_stopped(self):
+        cases = [('MERGED', self.env['FAKE_LINKED'], False), ('CLOSED', self.env['FAKE_LINKED'], False),
+                 ('OPEN', '{"closedByPullRequestsReferences":[]}', False),
+                 ('OPEN', self.env['FAKE_LINKED'], True)]
+        for number, (state, linked, offline) in enumerate(cases, 1):
+            with self.subTest(state=state, linked=linked, offline=offline):
+                self.env.update(FAKE_PR_STATE=state, FAKE_LINKED=linked)
+                if offline:
+                    (self.fake / 'gh-fails').touch()
+                self.reply(number, result=f'Opened {PR}')
+                out = self.fresh(code=20).stdout
+                self.assertIn('STATUS=STOPPED', out)
+                self.assertIn(f'Opened {PR}', out)
+                self.assertEqual(self.saved()['status'], 'stopped')
+
+    def test_classification(self):
+        limit = "You've hit your 5-hour limit · resets 12:30pm"
+        cases = [
+            ('rate limit', dict(is_error=True, api_error_status=429, result=limit, exit_code=1),
+             42, 'paused_usage_limit', limit),
+            ('rate limit before marker', dict(api_error_status=429, result='OPEN_QUESTIONS:'),
+             42, 'paused_usage_limit', 'RATE_LIMIT'),
+            ('is_error', dict(is_error=True, result='API Error: 500'), 1, 'error', 'API Error: 500'),
+            ('exit code', dict(exit_code=3), 1, 'error', 'STATUS=ERROR'),
+            ('empty', dict(raw=''), 1, 'error', 'STATUS=ERROR'),
+            ('not JSON', dict(raw='No conversation found'), 1, 'error', 'No conversation found'),
+            ('wrong JSON', dict(raw='[]'), 1, 'error', 'STATUS=ERROR'),
+            ('prose about limits', dict(result='Handles rate_limit_error and refusal. See CRITICAL_BLOCKER.'),
+             0, 'completed', 'STATUS=COMPLETED'),
+        ]
+        for number, (name, fields, code, status, text) in enumerate(cases, 1):
+            with self.subTest(name):
+                self.reply(number, **fields)
+                self.assertIn(text, self.fresh(code=code).stdout)
+                self.assertEqual(self.saved()['status'], status)
+                if code == 42:
+                    self.assertEqual(self.saved()['note'], fields['result'])
+
+    def test_marker_forms(self):
+        for number, line in enumerate(['OPEN_QUESTIONS:', '## OPEN_QUESTIONS:', '**OPEN_QUESTIONS:**',
+                                       '> **CRITICAL_BLOCKER:** x', '  OPEN_QUESTIONS'], 1):
+            with self.subTest(line):
+                self.reply(number, result=f'Résumé 🎯\n\n{line}\n1. Which?')
+                self.fresh(code=20)
+                self.assertEqual(self.saved()['status'], 'needs_input')
+                self.assertEqual((self.sessions / 'acme--widget-7-questions.md').read_text(),
+                                 f'{line.strip()}\n1. Which?\n')
+
+    def test_question_round_trip(self):
+        worktree = self.add_worktree()
+        questions = 'OPEN_QUESTIONS:\n' + '\n'.join(
+            f'{n}. Question {n}?\n   Options: A) x B) y\n   Recommended: A' for n in range(1, 200))
+        self.reply(result=f'Found things.\n\n{questions}')
+        self.meta.write_text(json.dumps({'worktree': str(worktree), 'branch': 'issue-7'}))
+        out = self.fresh(code=20).stdout
+        self.assertIn('STATUS=NEEDS_INPUT', out)
+        self.assertTrue(out.endswith(questions + '\n'))
+        self.assertNotIn('Found things.', out)
+        asked = self.saved()
+        self.assertEqual((asked['status'], asked['worktree']), ('needs_input', str(worktree)))
+        self.assertEqual(Path(asked['questions_file']).read_text(), questions + '\n')
+
+        self.reply(2)
+        answers = self.path / 'answers.txt'
+        answers.write_text('1: A\n2: B, but keep `x`.\n')
+        self.resume('--answers-file', str(answers), '--instructions', 'Hurry')
+        self.assertTrue(self.call(2, 'prompt').startswith(
+            f'Continue the /my-pickup-ticket run for {URL}.\n\n'
+            'These answer your open questions: 1: A\n2: B, but keep `x`. '
+            'Finish the plan, then continue the route.\n\nDriver instructions:\nHurry\n\n'
+            'Unattended run: no user can answer questions.\n'))
+        args = self.call(2, 'args').splitlines()
+        self.assertEqual(args[args.index('--resume') + 1], asked['session_id'])
+        self.assertNotIn('--session-id', args)
+        self.assertEqual(self.call(2, 'cwd').strip(), str(worktree))
+        done = self.saved()
+        self.assertEqual((done['status'], done['session_id'], done['worktree'], done['branch']),
+                         ('completed', asked['session_id'], str(worktree), 'issue-7'))
+        self.assertNotIn('questions_file', done)
+
+    def test_refusal_retries_once_on_fable_with_the_fresh_prompt(self):
+        questions = self.sessions / 'old-questions.md'
+        questions.write_text('OPEN_QUESTIONS:\n1. Which color?\n')
+        self.meta.write_text(json.dumps({
+            'repo': 'acme/widget', 'issue': 7, 'session_id': 'old', 'model': 'claude-opus-5-6',
+            'effort': 'medium', 'questions_file': str(questions)}))
+        self.reply(1, is_error=True, stop_reason='refusal', result='', exit_code=1)
+        self.reply(2)
+        self.resume('--answers', '1: red')
+        args = self.call(2, 'args').splitlines()
+        self.assertEqual(args[args.index('--model') + 1], 'fable')
+        self.assertEqual(args[args.index('--effort') + 1], 'medium')
+        prompt = self.call(2, 'prompt')
+        self.assertTrue(prompt.startswith(f'/my-pickup-ticket {URL}\n'))
+        self.assertIn('1. Which color?', prompt)
+        self.assertIn('The user answered: 1: red', prompt)
+        saved = self.saved()
+        self.assertEqual((saved['status'], saved['model']), ('completed', 'fable'))
+        self.assertEqual(args[args.index('--session-id') + 1], saved['session_id'])
+        self.assertEqual(len(list(self.sessions.glob('*-run.json'))), 2)
+
+    def test_refusal_without_a_retry_is_an_error(self):
+        self.reply(1, stop_reason='refusal')
+        self.fresh('--model', 'sonnet', code=1)
+        self.assertFalse((self.fake / '2.args').exists())
+        self.reply(2, stop_reason='refusal')
+        self.reply(3, stop_reason='refusal')
+        self.fresh(code=1)
+        self.assertEqual(self.saved()['status'], 'error')
+        self.assertFalse((self.fake / '4.args').exists())
+
+    def test_worktree_comes_from_the_transcript(self):
+        worktree = self.add_worktree()
+        (worktree / 'src').mkdir()
+        self.reply(script=f'''
+          sid=$(grep -A1 -x -e --session-id "$FAKE/1.args" | tail -1)
+          mkdir -p "$HOME/.claude/projects/p"
+          printf '{{"cwd":"%s"}}\\n' '{self.base}' '{worktree}/src' '{self.base}' > "$HOME/.claude/projects/p/$sid.jsonl"
+          printf '{{"cw' >> "$HOME/.claude/projects/p/$sid.jsonl"
+        ''')
+        self.fresh()
+        self.assertEqual(self.saved()['worktree'], str(worktree))
+
+    def test_legacy_metadata_resumes_in_place(self):
+        self.meta = self.sessions / 'widget-7.json'
+        self.meta.write_text(json.dumps({
+            'repo': 'acme/widget', 'issue_number': 7, 'session_id': 'old',
+            'worktree': str(self.path / 'gone'), 'phase': 'phase2'}))
+        self.reply()
+        self.resume()
+        saved = self.saved()
+        self.assertEqual((saved['status'], saved['phase'], saved['session_id'], saved['worktree']),
+                         ('completed', 'phase2', 'old', str(self.path / 'gone')))
+        self.assertEqual(self.call(1, 'cwd').strip(), str(self.base))
+        self.assertFalse((self.sessions / 'acme--widget-7.json').exists())
+
+    def test_logs_of_earlier_runs_stay(self):
+        for number in [1, 2]:
+            self.reply(number, result=f'run {number}')
+            self.fresh()
+        logs = sorted(self.sessions.glob('acme--widget-7-*-run.json'))
+        self.assertEqual([json.loads(log.read_text())['result'] for log in logs], ['run 1', 'run 2'])
+        self.assertEqual(self.saved()['run_log'], str(logs[1]))
+
+    def test_lock_rejects_a_second_run(self):
+        with open(self.sessions / 'acme--widget-7.lock', 'w') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.assertIn('Another run holds the lock', self.fresh(code=1).stderr)
+        self.assertFalse(self.meta.exists())
+
+    def test_termination_stops_claude_and_updates_the_status(self):
+        self.reply(script='echo $$ > "$FAKE/pid.tmp"; mv "$FAKE/pid.tmp" "$FAKE/pid"; exec sleep 30')
+        process = subprocess.Popen(['bash', str(RUNNER), '--repo', 'acme/widget', '--issue', '7'],
+                                   env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(process.kill)
+        deadline = time.monotonic() + 15
+        while not (self.fake / 'pid').exists():
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.05)
+        self.assertEqual(self.saved()['status'], 'running')
+        process.send_signal(signal.SIGTERM)
+        self.assertEqual(process.wait(15), 1)
+        self.assertEqual(self.saved()['status'], 'interrupted')
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int((self.fake / 'pid').read_text()), 0)
+
+    def test_checkout_fast_forwards_only_when_clean_on_the_default_branch(self):
+        def push():
+            self.git('-C', 'seed', 'commit', '-q', '--allow-empty', '-m', 'more')
+            self.git('-C', 'seed', 'push', '-q', str(self.path / 'origin.git'), 'main')
+            return self.git('-C', 'seed', 'rev-parse', 'HEAD')
+
+        def head():
+            return self.git('-C', str(self.base), 'rev-parse', 'HEAD')
+
+        for number in range(1, 4):
+            self.reply(number)
+        tip = push()
+        self.fresh()
+        self.assertEqual(head(), tip)
+        push()
+        (self.base / 'dirty').touch()
+        self.fresh()
+        self.assertEqual(head(), tip)
+        (self.base / 'dirty').unlink()
+        self.git('-C', str(self.base), 'switch', '-q', '-c', 'topic')
+        self.fresh()
+        self.assertEqual(head(), tip)
+
+    def test_missing_checkout_is_cloned(self):
+        self.base.rename(self.path / 'moved')
+        self.reply()
+        self.fresh()
+        self.assertEqual(self.call(1, 'cwd').strip(), str(self.base))
+
+    def test_invalid_usage_fails_before_claude(self):
+        bad = self.sessions / 'bad.json'
+        bad.write_text('')
+        no_session = self.sessions / 'no-session.json'
+        no_session.write_text('{"repo":"acme/widget","issue":7}')
+        for args in [[], ['--repo', 'acme/widget'], ['--repo', 'acme/widget', '--issue', ''],
+                     ['--repo', 'widget', '--issue', '7'], ['--repo', 'acme/widget', '--issue', '7x'],
+                     ['--repo', 'acme/widget', '--issue', '7', '--answers', 'A'], ['--nope'],
+                     ['--issue'], ['--resume', str(self.meta)], ['--resume', str(bad)],
+                     ['--resume', str(no_session)], ['--resume', str(no_session), '--answers-file', str(bad)]]:
+            with self.subTest(args):
+                self.assertNotEqual(self.run_runner(*args, code=1).stderr, '')
+        self.assertEqual(list(self.fake.iterdir()), [])
+        self.assertIn('--answers', self.run_runner('--help').stdout)
+
+
+if __name__ == '__main__':
+    unittest.main()
