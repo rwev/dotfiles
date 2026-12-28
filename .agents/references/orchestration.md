@@ -218,7 +218,7 @@ tell you nothing new.
   and the save is not an edit, so it needs no worktree. With no Git repo, or in
   an unattended run with open questions, save nothing. To find it, search
   `*.plan.md` there, then in `$(git rev-parse --git-common-dir)`. Use the file
-  whose `Task:` line matches the task.
+  whose `Task:` line matches the task, unless its tasks are done.
 - On `NEEDS_CONTEXT` or `Verdict: Needs context`, supply the missing context,
   then resume that same lane under [Recovery](#recovery). After an
   interruption, resume that same lane under Recovery too.
