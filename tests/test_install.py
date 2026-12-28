@@ -880,6 +880,9 @@ class InstallerTests(unittest.TestCase):
                     text = (self.home / path).read_text()
                     for value in ['model: sonnet', 'effort:', 'maxTurns:']:
                         self.assertNotIn(value, text)
+            else:
+                inherits = role in {'reviewer', 'security-reviewer'}
+                self.assertEqual(claude.get('model'), 'inherit' if inherits else None)
             if role == 'checker':
                 self.assertIn('WebFetch', claude_tools)
                 self.assertNotIn('WebSearch', claude_tools)
