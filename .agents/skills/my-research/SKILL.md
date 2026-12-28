@@ -24,8 +24,9 @@ Do not edit files or write code. Follow
 ## Process
 
 1. Restate the question in one sentence. Ask once if two readings diverge.
-2. Brainstorm distinct sub-questions and competing possibilities, then
-   dispatch `_my-explorer` lanes per
+2. Brainstorm distinct sub-questions and competing possibilities. Group
+   sub-questions that read the same sources into one lane. Then dispatch
+   `_my-explorer` lanes per
    [Parallel fan-out](~/.agents/references/orchestration.md#parallel-fan-out).
    Give each lane the full question, its single scope, and where to look
    (codebase, web, or both). You brainstorm; the explorer only checks its

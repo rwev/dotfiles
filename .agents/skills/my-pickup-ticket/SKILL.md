@@ -23,7 +23,10 @@ list the rest.
 2. **Check** — Look for a worktree, a branch, or an open pull request for this
    ticket. Continue your own earlier work in its worktree. When only its branch
    or pull request exists, start the worktree from that branch. Stop and report
-   when the ticket is closed or another person works on it.
+   when the ticket is closed or another person works on it. Find the ticket's
+   [plan file](~/.agents/references/orchestration.md#plan-file), from the
+   earlier worktree when one exists. When there is one, take the `my-build`
+   route and do not plan again.
 3. **Triage** — Read enough code to pick the first route that fits. Give the
    route and the reason in one line.
 

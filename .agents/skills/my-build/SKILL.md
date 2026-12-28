@@ -30,7 +30,9 @@ for `NEEDS_CONTEXT`, `BLOCKED`, `DONE_WITH_CONCERNS`, and
 ## Process
 
 1. **Plan** — Use the latest `## Plan` block in this conversation when it
-   is for this task. Do not invoke `my-plan`. Do not re-explore when that
+   is for this task. Else use the
+   [plan file](~/.agents/references/orchestration.md#plan-file) for this task.
+   Do not invoke `my-plan`. Do not re-explore when that
    plan is usable. If owned paths or `file:line` findings no longer match
    the tree, re-map only those parts with `_my-explorer` lanes per
    [Parallel fan-out](~/.agents/references/orchestration.md#parallel-fan-out).
@@ -50,7 +52,9 @@ for `NEEDS_CONTEXT`, `BLOCKED`, `DONE_WITH_CONCERNS`, and
 3. **Worktree** — Make the session's
    [worktree](~/.agents/AGENTS.md#worktree) and work there from now on. Note
    pre-existing changes. Follow
-   [tests-pass](~/.agents/references/orchestration.md#tests-pass).
+   [tests-pass](~/.agents/references/orchestration.md#tests-pass). When the
+   [plan file](~/.agents/references/orchestration.md#plan-file) is in the common
+   Git directory, move it into the worktree's Git directory.
 4. **Implement** — Dispatch one `_my-implementer` for each task that is
    [unlocked](~/.agents/references/orchestration.md#unlock), all together,
    under [Scheduling](~/.agents/references/orchestration.md#scheduling).

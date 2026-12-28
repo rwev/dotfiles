@@ -361,8 +361,9 @@ commands. It does not disable MCP.
 See [Grok subagents](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/16-subagents.md).
 
 `my-plan` and `my-research` dispatch `_my-explorer` for read-only code and web
-research. Each harness that installs it gives it read, search, and shell
-tools, and web tools when the harness has them.
+research. They scale the number of explorers to the task. After research,
+`my-plan` explores only the gaps. Each harness that installs the explorer gives
+it read, search, and shell tools, and web tools when the harness has them.
 Explorer profiles omit native edit tools or restrict edit permissions. It is
 read-only by instruction on Claude, OpenCode, Copilot, and Grok. The Grok
 explorer profile disables MCP access. Grok `web_fetch`, used by the explorer,
@@ -379,10 +380,12 @@ cited URL and have no web search. Copilot's checker has `execute` and
 allowed. Grok disables MCP on all three. These limits are not a filesystem
 sandbox.
 
-`my-plan`, `my-research`, and `my-build` keep no state on disk. `my-plan` hands
-off a `## Plan` block in the conversation. `my-build` uses that block when it
-is for this task, or writes the same compact task list itself. It does not
-start `my-plan`. `my-research` hands off its answer block in the conversation.
+`my-plan` hands off a `## Plan` block in the conversation and saves it as a
+[plan file](.agents/references/orchestration.md#plan-file) in the Git
+directory. `my-build` uses that block or file when it is for this task, or
+writes the same compact task list itself. It does not start `my-plan`.
+`my-research` keeps no state on disk. It hands off its answer block in the
+conversation.
 
 `my-pickup-ticket` starts from a ticket. It picks the lightest route through
 these skills, and holds the ticket to one worktree and one pull request.

@@ -18,19 +18,23 @@ is missing, report
 `Unsupported: my-plan requires native subagents and its explorer role` and
 stop. Do not substitute inline exploration.
 
-Do not edit files or write code. Follow
+Do not edit repo files or write code. Write only the
+[plan file](~/.agents/references/orchestration.md#plan-file). Follow
 [orchestration](~/.agents/references/orchestration.md).
 
 ## Process
 
 1. When a `## Answer` block for this task is in the conversation, reuse its
-   findings and cover only the gaps. Dispatch `_my-explorer` lanes for what is
-   not yet covered, in parallel per
+   findings. List what it leaves uncovered, and dispatch `_my-explorer` lanes
+   for that list only. Dispatch no lane when the list is empty. Settle a gap
+   yourself when one search or one file read closes it. Do not re-read what the
+   block cites, unless it changed. Without such a block, first map how the
+   task's area works today with `_my-explorer` lanes (for example: target code
+   and patterns, callers and integration boundaries, external facts). Run lanes
+   in parallel per
    [Parallel fan-out](~/.agents/references/orchestration.md#parallel-fan-out)
-   with full task context and non-overlapping scopes. First map how the task's
-   area works today (for example: target code and patterns, callers and
-   integration boundaries, external facts). Leave tests for step 7. Keep raw
-   search noise out of your context. Merge findings before deciding.
+   with full task context and non-overlapping scopes. Leave tests for step 7.
+   Keep raw search noise out of your context. Merge findings before deciding.
 2. Enumerate every open decision, including ones never raised, across:
    - **Technical** — approach, libraries, patterns, data model/API shape.
    - **Behavioral** — edge cases, defaults, error handling, invalid input.
@@ -50,12 +54,16 @@ Do not edit files or write code. Follow
    block.
 6. Call out consequential risks that need no decision (perf, migration,
    security).
-7. Once every decision is resolved, dispatch `_my-explorer` lanes to map the
-   tests, seams, and their commands for the chosen approach only, with what
-   they compile or share. Then cut the tasks per
+7. Once every decision is resolved, get the tests, seams, and their commands
+   for the chosen approach only, with what they compile or share. Dispatch
+   `_my-explorer` lanes for them only when the findings do not already give
+   them. Search for the callers and docs of each signature, name, or token that
+   changes. Give each hit to a task, or say in Findings why it needs no change.
+   Then cut the tasks per
    [Task shape](~/.agents/references/orchestration.md#task-shape) and pick the
    [check mode](~/.agents/references/orchestration.md#check-mode). Then write
-   the `## Plan` block.
+   the `## Plan` block and save it as the
+   [plan file](~/.agents/references/orchestration.md#plan-file).
 
 ## Rules
 
@@ -67,6 +75,7 @@ Write this block in the conversation:
 
 ```
 ## Plan
+Task: <goal, with the ticket link>
 
 ## Decisions
 | Decision | Choice | Why |
