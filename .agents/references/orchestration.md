@@ -167,9 +167,11 @@ tell you nothing new.
 - Parallelize all independent work. Do not limit the number of agents. Use
   one lane when no independent work exists. Stay inline only when that skill
   says the role is optional. A skill that stops as unsupported still stops.
-- The explorer cap is the one exception to that agent limit rule: `my-research`
-  and `my-plan` start at most four `_my-explorer` lanes in one wave. Merge
-  related scopes to fit.
+- `_my-explorer` lanes are the one exception to that agent limit rule. In
+  `my-research`, `my-plan`, and `my-build`, use one lane for a localized change
+  or a small repo. Add a lane only for a separate area or for web research.
+  `my-research` and `my-plan` start at most four in one wave. Merge related
+  scopes to fit.
 - Split into non-overlapping lanes: distinct questions, hypotheses, file
   clusters (pair source with its tests), or audit categories. Start lanes
   together and do not repeat an investigation.
@@ -188,6 +190,13 @@ tell you nothing new.
   replace the diff file or the test output. A reviewer reads `git log` only
   when the brief has no diff file. A standalone `my-review` or `my-security` run
   sends test results only when available.
+- <a id="plan-file"></a>Save a final `## Plan` block with the shell to
+  `$(git rev-parse --git-dir)/<task>.plan.md`. `<task>` is the ticket ID, else
+  a short task name, not a task ID such as `T1`. Git cannot commit it there,
+  and the save is not an edit, so it needs no worktree. With no Git repo, or in
+  an unattended run with open questions, save nothing. To find it, search
+  `*.plan.md` there, then in `$(git rev-parse --git-common-dir)`. Use the file
+  whose `Task:` line matches the task.
 - On `NEEDS_CONTEXT` or `Verdict: Needs context`, supply the missing context,
   then resume that same lane under [Recovery](#recovery). After an
   interruption, resume that same lane under Recovery too.

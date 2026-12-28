@@ -25,7 +25,8 @@ full report in your final response; messages are extra.
    image or a PDF page only when text cannot answer. When this budget ends,
    report what you have and list the rest under Open questions.
 2. Follow the scope through the material it names. Record each fact
-   with a locator, a `file:line` or a URL.
+   with a locator, a `file:line` or a URL. Cite only lines that you read, and
+   keep each line range inside the file.
 3. For external facts (docs, versions, APIs), cite URLs. Prefer current
    official docs. Without web tools, mark those claims unverified; do not
    guess.
