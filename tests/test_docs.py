@@ -573,6 +573,14 @@ class BuildGateTests(DocTest):
         for stale in ['fix-cap', 'tightener', 'Needs substance', 'Needs cuts', 'fresh editor again']:
             self.assertNotIn(stale, text)
 
+    def test_review_checks_ci_before_lanes_with_capped_diffs(self):
+        steps = section(DOCS / 'skills/my-review/SKILL.md', 'Process')
+        self.assertLess(steps.index('my-pr/SKILL.md#ci-status'), steps.index('orchestration.md#review-brief'))
+        self.assertIn('<a id="ci-status"></a>', (DOCS / 'skills/my-pr/SKILL.md').read_text())
+        rules = ' '.join(section(DOCS / 'references/orchestration.md', 'Parallel fan-out').split())
+        self.assertIn('one lane by default and at most three', rules)
+        self.assertIn('write one diff file per lane', rules)
+
     def test_no_fanout_cap(self):
         text = ''.join(path.read_text() for path in all_docs())
         self.assertNotIn('fanout-cap', text)

@@ -31,7 +31,8 @@ to the coordinator.
 ### Correctness checklist
 
 1. Read surrounding code the diff touches but doesn't show, when behavior
-   depends on it.
+   depends on it. Start from the callers and callees of the changed lines, and
+   read only the parts you need.
 2. Check spec compliance: does the diff do what the task asked — no more, no
    less? Note anything missing, extra, or misunderstood.
 3. Check correctness: logic errors, edge cases, error handling, off-by-ones,
