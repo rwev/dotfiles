@@ -12,8 +12,12 @@ ROOT = Path(__file__).resolve().parents[1]
 CLEAN = ROOT / '.agents/skills/my-worktrees/clean.sh'
 FAKE_GH = '''#!/usr/bin/env bash
 [[ -z "${GH_FAILS:-}" ]] || exit 1
-while [[ "$1" != --head ]]; do shift; done
-cat "$MERGED/${2//\\//_}" 2>/dev/null || true
+while (($#)); do
+  case "$1" in --state) state="$2" ;; --head) head="${2//\\//_}" ;; esac
+  shift
+done
+cat "$MERGED/$head" 2>/dev/null || true
+[[ "$state" != closed ]] || cat "$MERGED/$head.closed" 2>/dev/null || true
 '''
 ADD_WORKTREE = re.search(r'^  (git worktree add .*)$', (ROOT / '.agents/AGENTS.md').read_text(), re.M).group(1)
 EVALS = json.loads((ROOT / 'tests/evals/tasks.json').read_text())
@@ -108,13 +112,60 @@ class WorktreeTests(unittest.TestCase):
         self.assertIn('removed', self.clean().stdout)
         self.assertFalse(path.exists())
 
+    def lock(self, path, pid):
+        self.git('worktree', 'lock', '--reason', f'claude session {path.name} (pid {pid} start 123)', str(path))
+
+    def ended_pid(self):
+        process = subprocess.Popen(['true'])
+        process.wait()
+        return process.pid
+
     def test_locked_worktree_needs_closed(self):
         path = self.worktree('locked')
-        self.git('worktree', 'lock', '--reason', 'claude session locked (pid 1)', str(path))
-        self.assertIn('locked, its session can still be open', self.clean().stdout)
+        self.lock(path, self.ended_pid())
+        self.assertIn('locked, run again with --closed', self.clean().stdout)
         self.assertTrue(path.exists())
+        self.assertIn('would remove', self.clean('--closed', '--dry-run').stdout)
+        self.assertIn('locked', self.git('worktree', 'list', '--porcelain'))
         self.assertIn('removed', self.clean('--closed').stdout)
         self.assertFalse(path.exists())
+
+    def test_closed_keeps_a_lock_that_can_still_be_in_use(self):
+        sessions = self.tmp / '.claude/sessions'
+        sessions.mkdir(parents=True)
+        running, recorded, resumed, nested, manual, bare = (
+            self.worktree(name) for name in ('running', 'recorded', 'resumed', 'nested', 'manual', 'bare'))
+        self.lock(running, os.getpid())
+        ended = self.ended_pid()
+        self.lock(recorded, ended)
+        (sessions / f'{ended}.json').write_text('{"cwd":"/elsewhere"}')
+        for path, cwd in ((resumed, resumed), (nested, nested / 'src')):
+            self.lock(path, 99999999)
+            (sessions / f'{path.name}.json').write_text(json.dumps({'cwd': str(cwd)}, separators=(',', ':')))
+        self.git('worktree', 'lock', '--reason', 'my own lock', str(manual))
+        self.git('worktree', 'lock', str(bare))
+        result = self.clean('--closed')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for path in (running, recorded, resumed, nested):
+            self.assertIn(f'{path}: locked, its session is still open', result.stdout)
+        for path in (manual, bare):
+            self.assertIn(f'{path}: locked, but not by a Claude session', result.stdout)
+        self.assertNotIn('removed', result.stdout)
+        self.assertEqual(self.git('worktree', 'list', '--porcelain').count('\nlocked'), 6)
+
+    def test_closed_takes_a_locked_worktree_with_a_closed_pull_request(self):
+        locked, unlocked, unfinished = (
+            self.worktree(name, merged=False) for name in ('locked', 'unlocked', 'unfinished'))
+        for path in (locked, unlocked):
+            head = self.git('rev-parse', 'HEAD', cwd=path)
+            (self.merged / f'worktree-{path.name}.closed').write_text(head + '\n')
+        for path in (locked, unfinished):
+            self.lock(path, self.ended_pid())
+        self.assertIn(f'{locked}: locked, run again with --closed', self.clean().stdout)
+        result = self.clean('--closed')
+        self.assertIn(f'{unlocked}: no merged pull request', result.stdout)
+        self.assertIn(f'{unfinished}: no merged or closed pull request', result.stdout)
+        self.assertEqual([path.exists() for path in (locked, unlocked, unfinished)], [False, True, True])
 
     def test_keeps_the_worktree_it_runs_in(self):
         path = self.worktree('self')

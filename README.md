@@ -466,7 +466,8 @@ debug.keystore
 
 The cleanup removes a worktree only when its pull request is merged at the same
 commit. It keeps uncommitted files, later commits, and an ignored file that
-exists only there.
+exists only there. With `--closed`, it also removes a locked worktree when its
+Claude session has ended and its pull request is merged or closed.
 
 The installer adds `**/.claude/worktrees/` to `~/.config/git/ignore`. Without
 that line, `git add .` in the main checkout stages the worktrees.

@@ -8,15 +8,18 @@ description: >-
   the current diff — use my-tidy instead.
 ---
 
-Remove each worktree whose pull request is merged. Keep every worktree that
-holds work.
+Remove each worktree whose pull request is merged, and each locked one whose
+pull request is closed and whose session ended. Keep every worktree that holds
+work.
 
 ## Process
 
 1. Run `bash ~/.agents/skills/my-worktrees/clean.sh`. When the user asked only
    for a list, add `--dry-run`. The script prints one line per worktree.
-2. When a line says `locked`, ask the user once if those sessions are closed. If
-   they are, run the script again with `--closed`.
+2. When a line says `run again with --closed`, add that option and run the
+   script again. Do not ask. Headless sessions leave their locks behind. The
+   script removes a locked worktree only when its pull request is merged or
+   closed and no Claude session is open in it.
 3. Report what was removed. For each `kept` line, give the reason and the next
    step, such as a commit, a push, or a file to copy out.
 
