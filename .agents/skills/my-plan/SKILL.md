@@ -48,10 +48,9 @@ Do not edit repo files or write code. Write only the
    reason, plus realistic alternatives and trade-offs.
 5. Batch questions in the native question tool (recommendation first), else
    in conversation, and wait for answers. Ask any follow-on high-bar
-   decisions revealed by an answer. When no user can answer (an unattended
-   run), do not wait. Print each blocking question with its recommendation and
-   alternatives, then the risks and findings so far. End without a `## Plan`
-   block.
+   decisions revealed by an answer. When no user can answer, follow
+   [Unattended run](~/.agents/references/orchestration.md#unattended-run)
+   and end without a `## Plan` block.
 6. Call out consequential risks that need no decision (perf, migration,
    security).
 7. Once every decision is resolved, get the tests, seams, and their commands

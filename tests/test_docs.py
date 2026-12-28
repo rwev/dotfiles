@@ -378,6 +378,15 @@ class GlossaryTests(DocTest):
         self.assert_one_line(errors, '_my-explorer.md:', 'BLOCKED')
         self.assertNotIn('_my-implementer.md', errors[0])
 
+    def test_unattended_skills_share_the_open_questions_marker(self):
+        orchestration = (DOCS / 'references/orchestration.md').read_text()
+        rule = orchestration.split('\n## Unattended run\n', 1)[1].split('\n## ', 1)[0]
+        self.assertRegex(rule, r'(?m)^OPEN_QUESTIONS:$')
+        self.assertIn('`OPEN_QUESTIONS:`', terms_path().read_text())
+        for skill in ('my-research', 'my-plan', 'my-build', 'my-pickup-ticket'):
+            text = (DOCS / f'skills/{skill}/SKILL.md').read_text()
+            self.assertIn('orchestration.md#unattended-run', text, skill)
+
     def test_frontmatter_role_must_be_glossary_token(self):
         docs = self.copy_docs()
         path = docs / 'skills/my-review/SKILL.md'

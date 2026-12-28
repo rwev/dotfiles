@@ -38,8 +38,11 @@ for `NEEDS_CONTEXT`, `BLOCKED`, `DONE_WITH_CONCERNS`, and
    [Parallel fan-out](~/.agents/references/orchestration.md#parallel-fan-out).
    When no such plan exists, dispatch `_my-explorer` lanes per that
    fan-out to map target code, callers, and test seams. Resolve only
-   high-importance, high-rework decisions with the user. Then write the
-   compact task list (`ID | goal | depends | owned paths | test seams`)
+   high-importance, high-rework decisions with the user. When no user can
+   answer, follow
+   [Unattended run](~/.agents/references/orchestration.md#unattended-run).
+   Then write the compact task list
+   (`ID | goal | depends | owned paths | test seams`)
    from the plan, or from the explorer output. Cut the tasks per
    [Task shape](~/.agents/references/orchestration.md#task-shape), and add the
    [check mode](~/.agents/references/orchestration.md#check-mode) and the test
@@ -52,7 +55,8 @@ for `NEEDS_CONTEXT`, `BLOCKED`, `DONE_WITH_CONCERNS`, and
    - No user can answer.
 
    Ask again when a goal or a decision changed since the plan. If no user can
-   answer then, stop and report the change.
+   answer then, stop and report the change per
+   [Unattended run](~/.agents/references/orchestration.md#unattended-run).
    Commit each completed task. Follow
    [my-commit](~/.agents/skills/my-commit/SKILL.md) and
    [task-commit](~/.agents/references/orchestration.md#task-commit).

@@ -38,6 +38,34 @@ Leave this path when a line stops holding, or when the check or the full
 suite still fails after one fix. Then run the build loop from its first step,
 and pass on what you changed so far.
 
+## Unattended run
+
+Use these rules when you have a question and no user can answer, such as in a
+headless run.
+
+- Decide a minor question yourself. Record it as an assumption in the plan, or
+  else in the final report and the pull request body. Continue.
+- An important question has high importance and high rework cost. Do not guess
+  and do not wait. Finish the research that does not depend on it, then stop
+  before you build.
+- End the final message with the block below. Put findings and risks before it
+  and nothing after it. A driver finds the marker line, sends the block to the
+  user as it is, and resumes this session with the answers.
+- Print the marker line exactly: no `#`, no bold, no code fence. Print it only
+  when you stop for a question.
+- Write each question so that a reader who sees only the block can decide.
+
+```
+OPEN_QUESTIONS:
+
+1. <question>
+   - Context: <what the user must know to decide>
+   - Options: (a) <option and trade-off>; (b) <option and trade-off>
+   - Recommended: (<letter>) <one-line reason>
+```
+
+When the answers arrive, continue from the step that stopped.
+
 ## Task shape
 
 Cut the work so that most tasks can start together.

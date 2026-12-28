@@ -45,10 +45,11 @@ them for its job. A finding starts with `file:line`.
 
 ## Labels
 
-| Token          | Meaning                                                         |
-| -------------- | --------------------------------------------------------------- |
-| `correctness`  | A `_my-reviewer` finding about logic, coverage, or secrets.     |
-| `clean code`   | A `_my-reviewer` finding that shrinks the diff.                 |
+| Token             | Meaning                                                                                                          |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `correctness`     | A `_my-reviewer` finding about logic, coverage, or secrets.                                                      |
+| `clean code`      | A `_my-reviewer` finding that shrinks the diff.                                                                  |
+| `OPEN_QUESTIONS:` | First line of the questions that stop an [unattended run](~/.agents/references/orchestration.md#unattended-run). |
 
 ## Checks
 

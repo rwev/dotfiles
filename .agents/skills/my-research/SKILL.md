@@ -32,7 +32,8 @@ Do not edit files or write code. Follow
    (codebase, web, or both). You brainstorm; the explorer only checks its
    scope.
 3. On `NEEDS_CONTEXT`, answer what you can. Ask the user only when you
-   cannot answer.
+   cannot answer. When no user can answer, here or in step 1, follow
+   [Unattended run](~/.agents/references/orchestration.md#unattended-run).
 4. Judge each possibility from merged evidence: `supported` (evidence
    agrees), `ruled out` (evidence contradicts), or `open` (undecided or
    unchecked).

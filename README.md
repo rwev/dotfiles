@@ -390,6 +390,12 @@ conversation.
 `my-pickup-ticket` starts from a ticket. It picks the lightest route through
 these skills, and holds the ticket to one worktree and one pull request.
 
+When no user can answer an important question, `my-research`, `my-plan`,
+`my-build`, and `my-pickup-ticket` stop before they build. The final message
+ends with a block that starts with the line `OPEN_QUESTIONS:`. A script can send
+that block to you and resume the session with your answers. The format is in
+[Unattended run](.agents/references/orchestration.md#unattended-run).
+
 `my-build` runs tasks in parallel and keeps test runs few:
 
 - The plan cuts tasks so that most can start together.
