@@ -185,11 +185,14 @@ tell you nothing new.
 - Parallelize all independent work. Do not limit the number of agents. Use
   one lane when no independent work exists. Stay inline only when that skill
   says the role is optional. A skill that stops as unsupported still stops.
-- `_my-explorer` lanes are the one exception to that agent limit rule. In
-  `my-research`, `my-plan`, and `my-build`, use one lane for a localized change
-  or a small repo. Add a lane only for a separate area or for web research.
-  `my-research` and `my-plan` start at most four in one wave. Merge related
-  scopes to fit.
+- Two caps are the only exceptions to that agent limit rule:
+  - `_my-explorer` lanes. In `my-research`, `my-plan`, and `my-build`, use one
+    lane for a localized change or a small repo. Add a lane only for a separate
+    area or for web research. `my-research` and `my-plan` start at most four in
+    one wave. Merge related scopes to fit.
+  - `my-review` uses one lane by default and at most three. Split by files,
+    never by checklist. Give each changed file to exactly one lane, and pair
+    source with its tests.
 - Split into non-overlapping lanes: distinct questions, hypotheses, file
   clusters (pair source with its tests), or audit categories. Start lanes
   together and do not repeat an investigation.
@@ -202,7 +205,8 @@ tell you nothing new.
   the path to a diff file, when they exist. Write the full scoped diff, with
   untracked product files, to a temp file in this worktree's own Git directory,
   such as `$(git rev-parse --git-dir)/<task>.patch`. Do not paste the diff
-  into the brief. Delete the file when the pass ends. For the reviewer, also
+  into the brief. With several lanes, write one diff file per lane with only
+  that lane's paths. Delete the file when the pass ends. For the reviewer, also
   include test seams, pre-existing changes to ignore, owned paths, and
   `Files:`, when they exist. A commit range may label the diff. It does not
   replace the diff file or the test output. A reviewer reads `git log` only
