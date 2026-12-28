@@ -9,11 +9,13 @@ holds:
 
 - The target is known, and no decision is open.
 - It changes at most 30 lines in at most two files. Tests do not count.
+  Docs-only work has no line or file limit. Text that an agent or a program
+  follows, such as a prompt or a skill, is not docs-only.
 - It does not touch a public interface, stored data or its format, auth,
   permissions, secrets, dependencies, CI, deploy config, or concurrency.
 - A check can show that it works: a test that covers the changed behavior, or
   a command for docs and config.
-- The user did not ask for a plan, a review, or the full loop.
+- The user did not ask for a review or the full loop.
 
 When you are not sure that a line holds, it does not. Do not split a larger
 task to make it fit.
@@ -24,7 +26,9 @@ subagent:
 1. Make the session's [worktree](~/.agents/AGENTS.md#worktree). Follow
    [tests-pass](#tests-pass). When behavior changes, write or update the test
    first and see it fail.
-2. Make the change. Run that check, then the full suite once.
+2. Make the change. Run that check, then the full suite once. For docs-only
+   work, the check is the changed links and commands. Skip the full suite when
+   no test reads those docs.
 3. Commit with [my-commit](~/.agents/skills/my-commit/SKILL.md), then run
    [my-pr](~/.agents/skills/my-pr/SKILL.md).
 4. Say "Small change: no independent review" in the final report and the pull
@@ -62,7 +66,9 @@ tell you nothing new.
     late fix.
   - `batch`: implementers run no test and no compile. Use it when the tests
     compile code that peers are changing, share a build directory or another
-    resource, or are heavy.
+    resource, or are heavy. Nobody runs the failing-first run. The implementer
+    writes the tests first and says why they fail. The reviewer checks it by
+    reading.
 - <a id="batch-check"></a>In `batch` mode, the `coordinator` runs a
   `batch check`: one command with the `targeted tests` of every task that
   changed since the last one. Run it when no writer is running, because
@@ -94,21 +100,29 @@ tell you nothing new.
   `Tests:` line as the `targeted tests` result if no path in its `Files:`
   changed after it stopped. Otherwise run the `targeted tests` once. In either
   mode, keep the earlier result when a fix pass changed only comments or docs.
-- <a id="review-pass"></a>Run one reviewer pass per task. On `Needs fixes`,
-  send the Critical/Important findings to the same implementer once. Get
-  the `targeted tests` result for that fix pass per
-  [tests-reuse](#tests-reuse), or from the next [batch check](#batch-check).
-  Do not re-review. If those tests fail in `per-task` mode, stop and report.
-  When no Critical or Important finding and no test failure exists, skip the
-  fix pass.
+- <a id="review-pass"></a>Run one reviewer pass per task. Send these findings
+  to the same implementer once:
+  - Each Critical and Important finding, on `Needs fixes`.
+  - Each Minor finding that names a real defect, needs only a few lines in the
+    owned paths, and changes no interface. Do this on an `Approved` report too.
+
+  Report the other Minor findings. Get the `targeted tests` result for that
+  fix pass per [tests-reuse](#tests-reuse), or from the next
+  [batch check](#batch-check). Do not re-review. Have the implementer undo a
+  Minor fix that breaks a test, and report that finding. Such a failure does
+  not stop the build and does not count toward the `batch check` failure limit.
+  If other tests fail in `per-task` mode, stop and report.
+  When there is no finding to send and no test failure, skip the fix pass.
 - <a id="completed"></a>A task is `completed` when its review pass and its
   fix pass are done and its `targeted tests` pass.
 - <a id="task-commit"></a>Only the `coordinator` commits. When a task is
   `completed`, follow
   [my-commit](~/.agents/skills/my-commit/SKILL.md) for that task alone.
-  Stage the fix pass's `Files:` if present, else the implementer's
-  `Files:`. Commit it before you commit another task. Commit a task after the
-  tasks that it depends on.
+  Stage the paths in the `Files:` of the implementer and of each fix pass.
+  Commit it before you commit another task. Commit a task after the
+  tasks that it depends on. When tasks compile only together, such as when a
+  signature change spans them, make one commit after all of them are
+  `completed`. Name each task in the message.
 - <a id="full-suite"></a>After all tasks are `completed` and the final review
   is done, run the full suite once: all tests, plus the project's build,
   typecheck, and lint when the tests do not cover them. When the last
@@ -123,6 +137,9 @@ tell you nothing new.
 - Parallelize only distinct, independent work.
 - Dispatch every task that can start in one message. When a task unlocks
   others, dispatch them at once. Do not wait for the rest of the group.
+- Do ready work first. When none is left, wait once with the harness's own wait
+  or completion notice. Do not poll or sleep. Do not take a turn only to report
+  that you wait.
 - Before dispatch, know each task ID, goal, dependencies, real write paths
   (including generated files and fixtures), read dependencies, and shared
   resources. Include Git index/HEAD, lockfiles, caches/build dirs, databases,
@@ -154,7 +171,8 @@ tell you nothing new.
   resources, or isolation. Without them, use `batch` mode. When no
   `targeted tests` can be identified, the task runs none and relies on the
   full suite. The `targeted tests` result goes in the review brief. In `batch`
-  mode, write "deferred" there instead. The coordinator runs the
+  mode, write "deferred" and the implementer's reason there instead. The
+  coordinator runs the
   [full suite](#full-suite) serially. Do not skip checks.
 - Start a review when its task's writer stops. Do not wait for other tasks or
   for a `batch check`. Apply the same claims to the fix pass. Never overlap a

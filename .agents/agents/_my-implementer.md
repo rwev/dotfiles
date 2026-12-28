@@ -20,10 +20,10 @@ Always put the full report in your final response; messages are extra.
 2. If the task has testable behavior: test only at the seams in your
    brief. If the brief names no seam, stop with `Status: NEEDS_CONTEXT`
    and ask which public boundary to test at. Write all of the task's tests
-   first, run them once, confirm they fail for the right reason — then
-   write the minimal code to make them pass, and run them again. Skip the
-   failing run when the tests can fail only because a new symbol does not
-   exist yet. Do not mock a module this repo owns. Mock only a system
+   first, then write the minimal code to make them pass. In `per-task` mode,
+   run the tests before the code, confirm they fail for the right reason, and
+   run them again after the code. Skip the failing run when the tests can fail
+   only because a new symbol does not exist yet. Do not mock a module this repo owns. Mock only a system
    boundary (time, network, entropy, or an external API). Expected values must come from the spec or a known-good
    literal, not from the same logic as the code. For non-behavioral tasks
    (docs, config, pure scaffolding), implement directly and verify by

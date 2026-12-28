@@ -44,11 +44,19 @@ for `NEEDS_CONTEXT`, `BLOCKED`, `DONE_WITH_CONCERNS`, and
    [Task shape](~/.agents/references/orchestration.md#task-shape), and add the
    [check mode](~/.agents/references/orchestration.md#check-mode) and the test
    commands.
-2. **Approve** — Show that task list and get go-ahead before product edits.
+2. **Approve** — Show that task list. Get go-ahead before product edits. Do
+   not wait for it when one of these is true:
+   - The user asked to build after a `## Plan` block for this task.
+   - The user said to implement directly.
+   - `my-pickup-ticket` runs the build.
+   - No user can answer.
+
+   Ask again when a goal or a decision changed since the plan. If no user can
+   answer then, stop and report the change.
    Commit each completed task. Follow
    [my-commit](~/.agents/skills/my-commit/SKILL.md) and
    [task-commit](~/.agents/references/orchestration.md#task-commit).
-   Do not ask again.
+   Do not ask before you commit.
 3. **Worktree** — Make the session's
    [worktree](~/.agents/AGENTS.md#worktree) and work there from now on. Note
    pre-existing changes. Follow
@@ -70,13 +78,14 @@ for `NEEDS_CONTEXT`, `BLOCKED`, `DONE_WITH_CONCERNS`, and
    [review-pass](~/.agents/references/orchestration.md#review-pass).
 7. **Commit** — Follow
    [task-commit](~/.agents/references/orchestration.md#task-commit)
-   as soon as the task is completed. Do not wait for the other tasks.
+   as soon as the task is completed. Do not wait for the other tasks, unless
+   they compile only with it.
 8. **Final review** — Skip this step when the build has one task, or when no
    task uses an interface that another task adds or changes. Otherwise
    dispatch a fresh reviewer on the full range (base is the commit before the
    first task). Limit it to how the tasks fit together: the shared interfaces
-   and their callers. Each diff already had its own review. A fix from this
-   pass is a new task. Run steps 4 to 7 for it. Do not repeat this step.
+   and their callers. Each diff already had its own review. Report its Minor
+   findings. Do not fix them. A fix from this pass is a new task. Run steps 4 to 7 for it. Do not repeat this step.
 9. **Full tests** — Follow
    [full-suite](~/.agents/references/orchestration.md#full-suite). It comes
    last, so that it runs once on the final code.

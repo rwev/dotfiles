@@ -502,6 +502,58 @@ class BuildGateTests(DocTest):
                       'dispatches no subagent', 'no independent review', 'run the build loop']:
             self.assertIn(limit, rules)
 
+    def assert_phrases(self, path, name, phrases):
+        text = ' '.join(section(DOCS / path, name).split())
+        for phrase in phrases:
+            self.assertIn(phrase, text)
+
+    def test_build_shows_the_task_list_and_waits_only_when_needed(self):
+        self.assert_phrases('skills/my-build/SKILL.md', 'Process', [
+            'Show that task list', 'Do not wait for it', 'after a `## Plan` block for this task',
+            'implement directly', '`my-pickup-ticket` runs the build', 'No user can answer',
+            'a goal or a decision changed since the plan', 'stop and report the change'])
+        pickup = ' '.join(section(DOCS / 'skills/my-pickup-ticket/SKILL.md', 'Rules').split())
+        self.assertNotIn('go-ahead', pickup)
+
+    def test_small_change_has_no_size_limit_for_docs_only_work(self):
+        self.assert_phrases('references/orchestration.md', 'Small change', [
+            'Docs-only work has no line or file limit', 'is not docs-only',
+            'changed links and commands', 'Skip the full suite when no test reads those docs',
+            'did not ask for a review or the full loop'])
+
+    def test_pickup_routes_only_a_new_document_to_write(self):
+        self.assert_phrases('skills/my-pickup-ticket/SKILL.md', 'Process', [
+            'Asks only for a new document'])
+
+    def test_fix_pass_takes_cheap_minor_defects(self):
+        self.assert_phrases('references/orchestration.md', 'Build loop detail', [
+            'names a real defect', 'a few lines in the owned paths', 'changes no interface',
+            '`Approved` report too', 'Report the other Minor findings', 'Do not re-review',
+            'undo a Minor fix that breaks a test', 'does not stop the build',
+            'does not count toward the `batch check` failure limit'])
+        self.assert_phrases('skills/my-build/SKILL.md', 'Process', [
+            'Report its Minor findings', 'Do not fix them'])
+
+    def test_batch_mode_has_no_failing_first_run(self):
+        self.assert_phrases('references/orchestration.md', 'Checks', [
+            'Nobody runs the failing-first run', 'writes the tests first', 'why they fail'])
+        self.assert_phrases('references/orchestration.md', 'Scheduling', [
+            'in the review brief', "the implementer's reason"])
+        self.assert_phrases('agents/_my-implementer.md', 'Process', [
+            'In `per-task` mode, run the tests before the code'])
+
+    def test_coupled_tasks_share_one_commit(self):
+        self.assert_phrases('references/orchestration.md', 'Build loop detail', [
+            'compile only together', 'make one commit after all of them are `completed`',
+            'Name each task in the message',
+            'of the implementer and of each fix pass'])
+        self.assert_phrases('skills/my-build/SKILL.md', 'Process', ['compile only with it'])
+
+    def test_coordinator_waits_once_without_polling(self):
+        self.assert_phrases('references/orchestration.md', 'Scheduling', [
+            'Do ready work first', 'wait once', 'completion notice', 'Do not poll or sleep',
+            'only to report that you wait'])
+
     def test_write_runs_each_pass_once_per_chunk(self):
         write = ' '.join((DOCS / 'skills/my-write/SKILL.md').read_text().split())
         rules = (DOCS / 'references/orchestration.md').read_text()
