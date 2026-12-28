@@ -35,7 +35,7 @@ Installation uses Bash and jq.
 ```bash
 bash install.sh --help
 bash install.sh --agents-only --dry-run
-for file in install.sh install/*.sh .grok/*.sh; do bash -n "$file"; done
+for file in install.sh install/*.sh .claude/*.sh .grok/*.sh; do bash -n "$file"; done
 zsh -n .zshrc
 python3 -m unittest discover -s tests -v
 python3 -m unittest tests.test_docs

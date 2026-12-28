@@ -236,6 +236,7 @@ does not create duplicate Grok skill links.
 | `.opencode/templates/agents/`           | Native role metadata, outside discovery.                       |
 | `.copilot/agents/`                      | Native Copilot role metadata.                                  |
 | `.claude/settings.json`                 | Existing Claude runtime defaults and statusline wiring.        |
+| `.claude/claude-issue-runner.sh`        | Headless `my-pickup-ticket` runs for a driver bot.             |
 | `.opencode/opencode.json`               | Existing permissions and neutral persona instruction path.     |
 | `.grok/templates/agents/`               | Native Grok specialist metadata, outside discovery.            |
 | `.grok/config.toml`                     | Grok runtime defaults and command statusline wiring.           |
@@ -478,6 +479,32 @@ Claude session has ended and its pull request is merged or closed.
 The installer adds `**/.claude/worktrees/` to `~/.config/git/ignore`. Without
 that line, `git add .` in the main checkout stages the worktrees.
 
+### Headless issue runs
+
+`~/.claude/claude-issue-runner.sh` runs `my-pickup-ticket` on one GitHub issue
+with nobody at the terminal. A driver bot starts it and reads the exit code. It
+needs `claude`, `gh`, `git`, `jq`, and `flock`, so it is for Linux only. It runs
+Claude with `--dangerously-skip-permissions`.
+
+```bash
+~/.claude/claude-issue-runner.sh --repo owner/name --issue 42
+~/.claude/claude-issue-runner.sh --resume <meta.json> --answers "1: A. 2: B."
+```
+
+| Exit | Meaning                                                            |
+| ---- | ------------------------------------------------------------------ |
+| `0`  | An open pull request is linked to the issue.                       |
+| `20` | Claude has questions, or stopped with no open linked pull request. |
+| `42` | Usage limit. Resume after the reset time in the output.            |
+| `1`  | Error, or the run was interrupted.                                 |
+
+When Claude has an important question, it stops before it builds. The script
+prints the questions in full and saves them next to the metadata. The driver
+sends them to the user, then resumes the same session with `--answers`. The
+research and the plan stay in context.
+
+Run it with `--help` for each option and environment variable.
+
 ### Local overrides and migration
 
 Generated files are installed individually. Shared skills, references, rules,
@@ -562,7 +589,7 @@ Run the isolated installer suite with Python 3.11 or newer. Python is a test
 requirement only; installation uses Bash and jq.
 
 ```bash
-for file in install.sh install/*.sh .grok/*.sh; do bash -n "$file"; done
+for file in install.sh install/*.sh .claude/*.sh .grok/*.sh; do bash -n "$file"; done
 zsh -n .zshrc
 python3 -m unittest discover -s tests -v
 ```
@@ -572,7 +599,8 @@ dry runs, local overrides, migration, backups, invalid JSON, and untouched
 runtime files. It also checks generated profiles and skill metadata.
 `tests/test_docs.py` checks schemas and tokens under `.agents/` against
 `terms.md`. The same file checks anchors, links, and skill-agent
-duplication. `tests/test_worktrees.py` checks the worktree command from the
+duplication. `tests/test_issue_runner.py` runs the issue runner with fake
+`claude` and `gh` commands. `tests/test_worktrees.py` checks the worktree command from the
 rules and the cleanup in throwaway repos. When `grok` is on `PATH`, the suite
 checks native discovery in isolated homes outside this repository. The check
 sends no model requests. Script tests use an isolated PATH and send no network
@@ -584,7 +612,7 @@ Check native discovery after installation:
 - Copilot: inspect `/instructions`, `copilot skill list`, and custom agents.
 - Grok: run `grok inspect --json` to inspect instructions, skills, and agents.
 
-The suite is 121 tests. When `grok` is on `PATH`, native discovery checks the
+The suite is 144 tests. When `grok` is on `PATH`, native discovery checks the
 nine specialist definitions and the seventeen installed skills in isolated
 homes. It sends no model requests. `my-ai-toolkit` stays undiscovered. Active
 instructions contain one rules body and one persona when the Claude adapter
@@ -643,7 +671,7 @@ dotfiles/
 ├── .zshrc              # ~/.zshrc.core; local ~/.zshrc loads it
 ├── .zsh_plugins.txt    # Antidote plugin list
 ├── .agents/            # Canonical rules, skills, persona, references, and roles
-├── .claude/            # Native settings, statusline, and metadata templates
+├── .claude/            # Native settings, statusline, issue runner, and templates
 ├── .opencode/          # Native settings and metadata templates
 ├── .copilot/agents/    # Native specialist metadata
 ├── .grok/              # Native defaults, statusline, and templates
