@@ -406,14 +406,17 @@ They do not replace independent review with self-review or sequential execution.
 
 `my-build` has one exception. A small change skips the explorer, implementer,
 and reviewer. It is at most 30 changed lines in two files, has no open
-decision, stays away from risky areas, and has a check that proves it. The
-final report and the pull request say that nobody reviewed it. The full list
+decision, stays away from risky areas, and has a check that proves it.
+Docs-only work has no size limit, but a prompt or a skill is not docs-only.
+An earlier plan does not rule out this path. A request for a review or the
+full loop does. The final report and the pull request say that nobody reviewed it. The full list
 is in [Small change](.agents/references/orchestration.md#small-change).
 
 Agents commit each completed unit of work without asking, in the session's
 worktree, and run `my-pr` when the work is done. In `my-build`, the coordinator
 follows `my-commit` as soon as a task is `completed`. It does not wait for
-the other tasks. A later fix is a new task
+the other tasks. Tasks that compile only
+together share one commit. A later fix is a new task
 and gets its own commit. At the end, `my-build` runs `my-pr`, which pushes
 and opens or updates the pull request. The gate is
 [task-commit](.agents/references/orchestration.md#task-commit).
