@@ -273,7 +273,11 @@ Claude settings also control these behaviors:
   sandbox can run. On Linux, the sandbox needs `bubblewrap` and `socat`. The
   installer does not install them.
 - With the sandbox active, list each command that must leave it in
-  `sandbox.excludedCommands`.
+  `sandbox.excludedCommands`. `gh`, `./gradlew`, and the `git` commands that
+  set an upstream run outside it, in every project.
+- Sandboxed commands can write the Gradle and Android folders, except their
+  init scripts, properties, and keys. They can reach `github.com` and bind
+  local ports.
 
 ### Grok runtime
 
