@@ -21,7 +21,7 @@ Options:
                             Needs --resume.
 
 Exit codes:
-  0   Done. An open pull request is linked to the issue.
+  0   Done. An open pull request is linked, or the ticket needed none (no PR_URL).
   20  Needs input, or stopped without an open linked pull request.
   42  Usage limit. Resume after the reset time in the output.
   1   Error, or the run was interrupted.
@@ -44,6 +44,7 @@ USAGE
 
 # Sessions from before OPEN_QUESTIONS were told to print CRITICAL_BLOCKER.
 MARKER='(^|\n)[\s#*>_`-]*(OPEN_QUESTIONS|CRITICAL_BLOCKER)\b'
+NO_PR_MARKER='(^|\n)[\s#*>_`-]*NO_PULL_REQUEST:'
 
 die() { printf '%s\n' "$*" >&2; exit 1; }
 
@@ -144,7 +145,7 @@ save_meta() {
     --arg worktree "$WORKTREE" --arg run_log "$RUN_STEM-run.json" '
       ($old | del(.questions_file)) + {$repo, $issue, $session_id, $status, $note, $model, $effort, $run_log,
         updated_at: (now | todate)}
-      + (if $worktree == "" then {} else {$worktree} end) + $extra' > "$tmp"
+      + (if $worktree == "" then {} else {$worktree} end) + $extra | del(.pr_url | nulls)' > "$tmp"
   mv "$tmp" "$META_FILE"
 }
 
@@ -209,7 +210,7 @@ OPEN_QUESTIONS:
 
 - Make small decisions yourself. Record them as assumptions in the pull request, and continue.
 - Never merge the pull request.
-- When the pull request is open, post its link as a comment on issue #$ISSUE once. Do not post it again if a comment already has it.
+- When the pull request is open, post its link as a comment on issue #$ISSUE once, and once on each other issue that it closes. Do not post it again if a comment already has it.
 - In your final message, report any friction with the skills.
 PROMPT
 }
@@ -217,6 +218,8 @@ PROMPT
 # Usage: run_claude fresh|resume
 run_claude() {
   local dir="$BASE_DIR" flags=(--output-format json --dangerously-skip-permissions --model "$MODEL" --effort "$EFFORT")
+  # The default of 30 minutes stopped long subagents, and a CLI setting beats the user's settings file.
+  flags+=(--settings '{"env":{"CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS":"7200000"}}')
   if [[ "$1" == resume ]]; then
     [[ -z "$WORKTREE" || ! -d "$WORKTREE" ]] || dir="$WORKTREE"
     flags+=(--resume "$SESSION_ID")
@@ -304,6 +307,10 @@ case "$VERDICT" in
   FINISHED)
     PR_CHECK=0
     PR_URL="$(open_pr)" || PR_CHECK=$?
+    if (( PR_CHECK )) && jq -e --arg marker "$NO_PR_MARKER" '.result // "" | test($marker)' \
+      "$RUN_STEM-run.json" >/dev/null; then
+      finish 0 COMPLETED completed "No pull request needed" "$TEXT" '{"pr_url":null}'
+    fi
     case "$PR_CHECK" in
       0) finish 0 COMPLETED completed "PR: $PR_URL" "$TEXT" "$(jq -n --arg pr_url "$PR_URL" '{$pr_url}')" "PR_URL=$PR_URL" ;;
       1) finish 20 STOPPED stopped "No open pull request is linked to the issue" "$TEXT" ;;

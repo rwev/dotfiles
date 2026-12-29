@@ -116,6 +116,8 @@ class IssueRunnerTests(unittest.TestCase):
         self.assertEqual(args[args.index('--session-id') + 1], saved['session_id'])
         self.assertEqual(args[args.index('--output-format') + 1], 'json')
         self.assertIn('--dangerously-skip-permissions', args)
+        self.assertEqual(json.loads(args[args.index('--settings') + 1]),
+                         {'env': {'CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS': '7200000'}})
         self.assertEqual(self.call(1, 'subagent'), 'sonnet')
         prompt = self.call(1, 'prompt')
         self.assertTrue(prompt.startswith(f'/my-pickup-ticket {URL}\n'))
@@ -137,6 +139,41 @@ class IssueRunnerTests(unittest.TestCase):
                 self.assertIn('STATUS=STOPPED', out)
                 self.assertIn(f'Opened {PR}', out)
                 self.assertEqual(self.saved()['status'], 'stopped')
+
+    def test_no_pull_request_needed_is_done(self):
+        unlinked = '{"closedByPullRequestsReferences":[]}'
+        cases = [('NO_PULL_REQUEST: already fixed', False), ('## NO_PULL_REQUEST: x', False),
+                 ('> **NO_PULL_REQUEST:** x', False), ('- `NO_PULL_REQUEST:` x', False),
+                 ('NO_PULL_REQUEST: x', True)]
+        for number, (line, offline) in enumerate(cases, 1):
+            with self.subTest(line=line, offline=offline):
+                self.env['FAKE_LINKED'] = unlinked
+                if offline:
+                    (self.fake / 'gh-fails').touch()
+                self.meta.write_text(json.dumps({'pr_url': PR}))
+                self.reply(number, result=f'Checked.\n\n{line}')
+                out = self.fresh().stdout
+                self.assertIn('STATUS=COMPLETED', out)
+                self.assertNotIn('PR_URL', out)
+                self.assertIn(line, out)
+                saved = self.saved()
+                self.assertEqual((saved['status'], saved['note']), ('completed', 'No pull request needed'))
+                self.assertNotIn('pr_url', saved)
+
+    def test_no_pull_request_line_yields_to_a_pull_request_or_a_question(self):
+        self.reply(1, result='NO_PULL_REQUEST: x')
+        self.assertIn(f'PR_URL={PR}', self.fresh().stdout)
+        self.assertEqual(self.saved()['pr_url'], PR)
+        self.env['FAKE_LINKED'] = '{"closedByPullRequestsReferences":[]}'
+        self.reply(2, result='NO_PULL_REQUEST: x\n\nOPEN_QUESTIONS:\n1. Which?')
+        self.assertIn('STATUS=NEEDS_INPUT', self.fresh(code=20).stdout)
+
+    def test_no_pull_request_mention_is_stopped(self):
+        self.env['FAKE_LINKED'] = '{"closedByPullRequestsReferences":[]}'
+        for number, text in enumerate(['I did not print NO_PULL_REQUEST: here.', 'NO_PULL_REQUEST'], 1):
+            with self.subTest(text):
+                self.reply(number, result=text)
+                self.assertIn('STATUS=STOPPED', self.fresh(code=20).stdout)
 
     def test_classification(self):
         limit = "You've hit your 5-hour limit · resets 12:30pm"
