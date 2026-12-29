@@ -14,7 +14,7 @@ against the others.
 | `_my-explorer`          | Read-only research for one scoped question.                |
 | `_my-drafter`           | Writes one document from a brief, sources, and an outline. |
 | `_my-editor`            | Read-only review of one draft: structure, then wording.    |
-| `_my-checker`           | Judges one source's claims against their cited passages.   |
+| `_my-checker`           | Judges claims against the passages that they cite.         |
 | `_my-implementer`       | Writes one task, test first.                               |
 | `_my-reviewer`          | Read-only review of correctness, coverage, and clean code. |
 | `_my-security-reviewer` | Read-only security audit.                                  |
@@ -45,11 +45,12 @@ them for its job. A finding starts with `file:line`.
 
 ## Labels
 
-| Token             | Meaning                                                                                                          |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `correctness`     | A `_my-reviewer` finding about logic, coverage, or secrets.                                                      |
-| `clean code`      | A `_my-reviewer` finding that shrinks the diff.                                                                  |
-| `OPEN_QUESTIONS:` | First line of the questions that stop an [unattended run](~/.agents/references/orchestration.md#unattended-run). |
+| Token              | Meaning                                                                                                                                |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `correctness`      | A `_my-reviewer` finding about logic, coverage, or secrets.                                                                            |
+| `clean code`       | A `_my-reviewer` finding that shrinks the diff.                                                                                        |
+| `OPEN_QUESTIONS:`  | First line of the questions that stop an [unattended run](~/.agents/references/orchestration.md#unattended-run).                       |
+| `NO_PULL_REQUEST:` | Last line of a finished [ticket run](~/.agents/skills/my-pickup-ticket/SKILL.md) that needs no pull request, with links to the result. |
 
 ## Checks
 
@@ -70,7 +71,7 @@ them for its job. A finding starts with `file:line`.
 | `short piece`   | A piece whose brief sets a length of 1,000 words or less. It skips the outline. |
 | `long piece`    | A piece whose assembled draft is over 3,000 words. Only it gets a whole-document edit. |
 | `factual claim` | A sentence that states a number, date, name, quote, or event, or how an outside system behaves. Definitions, steps, and opinions in the brief are not claims. |
-| <a id="checker-batch"></a>`checker batch` | The most claims one `_my-checker` lane gets: 4. |
+| <a id="checker-batch"></a>`checker batch` | The most claims one `_my-checker` lane gets: 10. A `chunk` gets at most 12 lanes. Above 120 claims, make its lanes larger, all by the same amount. |
 
 ## Schemas
 

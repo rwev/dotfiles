@@ -1,5 +1,5 @@
 ---
 name: _my-checker
-description: Judges each claim that cites one source against its passage.
+description: Judges each claim against the passages it cites.
 tools: Read, Grep, Glob, WebFetch, SendMessage
 ---

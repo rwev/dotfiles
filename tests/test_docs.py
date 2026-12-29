@@ -543,9 +543,11 @@ class BuildGateTests(DocTest):
         self.assert_phrases('skills/my-build/SKILL.md', 'Process', [
             'Report its Minor findings', 'Do not fix them'])
 
-    def test_batch_mode_has_no_failing_first_run(self):
+    def test_batch_mode_implementers_skip_and_coordinator_proves_a_bug_fix(self):
         self.assert_phrases('references/orchestration.md', 'Checks', [
-            'Nobody runs the failing-first run', 'writes the tests first', 'why they fail'])
+            'Implementers skip the failing-first run', 'writes the tests first', 'why they fail',
+            'prove once that the new tests catch the bug', 'git apply -R'])
+        self.assertIn('orchestration.md#failing-proof', (DOCS / 'skills/my-build/SKILL.md').read_text())
         self.assert_phrases('references/orchestration.md', 'Scheduling', [
             'in the review brief', "the implementer's reason"])
         self.assert_phrases('agents/_my-implementer.md', 'Process', [
@@ -563,6 +565,34 @@ class BuildGateTests(DocTest):
             'Do ready work first', 'wait once', 'completion notice', 'Do not poll or sleep',
             'only to report that you wait'])
 
+    def test_checker_lanes_are_batched_and_capped(self):
+        self.assert_phrases('references/terms.md', 'Document terms', [
+            'lane gets: 10', 'at most 12 lanes'])
+        self.assert_phrases('references/orchestration.md', 'Parallel fan-out', [
+            'Three caps', 'terms.md#checker-batch'])
+        self.assert_phrases('skills/my-write/SKILL.md', 'Process', [
+            'every passage it cites', 'start all lanes together'])
+
+    def test_newest_base_comes_in_before_the_push_and_the_suite(self):
+        pr = section(DOCS / 'skills/my-pr/SKILL.md', 'Process')
+        self.assertLess(pr.index('<a id="sync-base"></a>'), pr.index('git push'))
+        build = section(DOCS / 'skills/my-build/SKILL.md', 'Process')
+        self.assertLess(build.index('my-pr/SKILL.md#sync-base'), build.index('orchestration.md#full-suite'))
+
+    def test_waiting_has_no_timed_loop(self):
+        self.assert_phrases('references/orchestration.md', 'Scheduling', [
+            'dispatch in the foreground', 'also in an unattended run',
+            'Do not wait on a marker file or in a timed loop'])
+
+    def test_build_explores_only_what_is_unmapped(self):
+        self.assert_phrases('skills/my-build/SKILL.md', 'Process', [
+            'reuse what this conversation already found', 'only for what is still unmapped'])
+
+    def test_pickup_ends_a_ticket_without_a_pull_request_with_a_marker(self):
+        self.assert_phrases('skills/my-pickup-ticket/SKILL.md', 'Process', [
+            'NO_PULL_REQUEST: <links to the result>', 'Never print it for a run that stopped early'])
+        self.assertIn('`NO_PULL_REQUEST:`', section(terms_path(), 'Labels'))
+
     def test_write_runs_each_pass_once_per_chunk(self):
         write = ' '.join((DOCS / 'skills/my-write/SKILL.md').read_text().split())
         rules = (DOCS / 'references/orchestration.md').read_text()
@@ -571,7 +601,7 @@ class BuildGateTests(DocTest):
         self.assertIn('<a id="edit-pass"></a>', rules)
         self.assertIn('Do not re-run a pass', ' '.join(rules.split()))
         self.assertIn('start one drafter per section together', write)
-        self.assertIn('one `_my-checker` lane per source', write)
+        self.assertIn('Fill each `_my-checker` lane up to a [checker batch]', write)
         for token in ['short piece', 'long piece', 'factual claim']:
             self.assertEqual(terms.count(f'| `{token}`'), 1)
         self.assertIn('skip this step for a `short piece`', write.lower())

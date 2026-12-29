@@ -36,8 +36,10 @@ for `NEEDS_CONTEXT`, `BLOCKED`, `DONE_WITH_CONCERNS`, and
    plan is usable. If owned paths or `file:line` findings no longer match
    the tree, re-map only those parts with `_my-explorer` lanes per
    [Parallel fan-out](~/.agents/references/orchestration.md#parallel-fan-out).
-   When no such plan exists, dispatch `_my-explorer` lanes per that
-   fan-out to map target code, callers, and test seams. Resolve only
+   When no such plan exists, first reuse what this conversation already found,
+   such as in the ticket's triage. Dispatch `_my-explorer` lanes per that
+   fan-out only for what is still unmapped: target code, callers, or test
+   seams. Dispatch none when nothing is. Resolve only
    high-importance, high-rework decisions with the user. When no user can
    answer, follow
    [Unattended run](~/.agents/references/orchestration.md#unattended-run).
@@ -75,7 +77,9 @@ for `NEEDS_CONTEXT`, `BLOCKED`, `DONE_WITH_CONCERNS`, and
    In `per-task` mode, get its `targeted tests` result per
    [tests-reuse](~/.agents/references/orchestration.md#tests-reuse). In
    `batch` mode, follow
-   [batch-check](~/.agents/references/orchestration.md#batch-check).
+   [batch-check](~/.agents/references/orchestration.md#batch-check), and
+   [failing-proof](~/.agents/references/orchestration.md#failing-proof) for a
+   bug fix.
 6. **Review** — As soon as a task is frozen, dispatch a fresh
    `_my-reviewer` once for its diff. Do not wait for other tasks or for a
    `batch check`. Review every task in this loop. Then follow
@@ -90,9 +94,13 @@ for `NEEDS_CONTEXT`, `BLOCKED`, `DONE_WITH_CONCERNS`, and
    first task). Limit it to how the tasks fit together: the shared interfaces
    and their callers. Each diff already had its own review. Report its Minor
    findings. Do not fix them. A fix from this pass is a new task. Run steps 4 to 7 for it. Do not repeat this step.
-9. **Full tests** — Follow
-   [full-suite](~/.agents/references/orchestration.md#full-suite). It comes
-   last, so that it runs once on the final code.
+9. **Full tests** — Run `git fetch origin` and bring in the newest base per
+   [sync-base](~/.agents/skills/my-pr/SKILL.md#sync-base). On a conflict that
+   needs new logic, abort the rebase or merge, and make the change a new task.
+   Run steps 4 to 7 for it, then bring in the base again. Then follow
+   [full-suite](~/.agents/references/orchestration.md#full-suite). That run is
+   also the check run that sync-base asks for. It comes last, so that it runs
+   once on the final code.
 10. **Pull request** — Run [my-pr](~/.agents/skills/my-pr/SKILL.md). It
     opens or updates the pull request. Do not ask.
 

@@ -42,7 +42,9 @@ and [edit-pass](~/.agents/references/orchestration.md#edit-pass).
    locator and a quote. Read their normal reports. Do not invent a merge.
 3. Skip this step for a `short piece`, unless the user asks for an outline.
    Otherwise ask a fresh `_my-drafter` for the outline alone. Show it and
-   wait.
+   wait. When no user can answer, follow
+   [Unattended run](~/.agents/references/orchestration.md#unattended-run) and
+   continue.
 4. Ask a fresh `_my-drafter` to compose at the brief's path. Say that no
    outline exists when step 3 was skipped. Use one drafter for the whole
    piece, except when the genre is reference and the approved outline says
@@ -51,18 +53,25 @@ and [edit-pass](~/.agents/references/orchestration.md#edit-pass).
    [shared-resources](~/.agents/references/orchestration.md#shared-resources).
    Each drafted span is a `chunk`. Start steps 5 and 6 for a chunk when its
    drafter stops. Do not wait for other chunks.
+   When the piece needs long exact text, such as a table of line references,
+   the drafter writes one marker line per block, `{{BLOCK <id>}}`. The
+   `coordinator` inserts each block from its source with a script, and confirms
+   that it equals the source. This is not drafting. Do it before step 5.
 5. Edit: ask a fresh `_my-editor` to read the chunk, structure first, then
    wording. Resume that chunk's `_my-drafter` once for Critical and
    Important findings.
 6. Check: skip this step when the chunk has no `factual claim`. Otherwise
-   break its text into one-sentence claims with pronouns filled in, and group
-   them by cited source. A source is one cited file or one URL. Claims from
-   different lines of one file are one source. Start one `_my-checker` lane
-   per source, all together. Split a source with more claims than a
-   [checker batch](~/.agents/references/terms.md#checker-batch) into lanes of
-   at most that size. Each claim keeps its own sentence and passage.
+   break its text into one-sentence claims with pronouns filled in. Give each
+   claim every passage it cites. Keep a claim that cites two sources whole. For
+   a claim about a search, such as that nothing else calls a function, the
+   passage is the command and its output. For a claim that a source lacks
+   something, the passage is the whole source. Fill each `_my-checker` lane
+   up to a [checker batch](~/.agents/references/terms.md#checker-batch), with
+   claims that share a source together, and start all lanes together.
    Resume `_my-drafter` once for the `Ungrounded` claims, limited to evidence
-   already returned.
+   already returned. For a claim in an inserted block, the `coordinator`
+   corrects the data that the script inserts, never a cited file, and runs the
+   script again.
 7. Whole-document edit: run this step only for a `long piece` with more than
    one chunk. Ask a fresh `_my-editor` to read the assembled text. A fix from
    this pass is a new chunk. Run steps 5 and 6 for it.
@@ -75,16 +84,16 @@ and [edit-pass](~/.agents/references/orchestration.md#edit-pass).
   Pass: outline. See
   [`_my-drafter`](~/.agents/agents/_my-drafter.md).
 - Composition writer: the accepted brief, the style sheet, the approved
-  outline when one exists, and the source list. Pass: draft.
+  outline when one exists, the source list, and the marker line of each
+  inserted block. Pass: draft.
   Each section brief includes the line `Independent reference sections`.
 - `_my-editor`: the brief with its genre, terms, and style sheet, the
   outline when one exists, the path to the draft, and the source list. For a
   section chunk, name the section. See
   [`_my-editor`](~/.agents/agents/_my-editor.md).
-- `_my-checker`: one source, or one
-  [checker batch](~/.agents/references/terms.md#checker-batch) of it, and
-  its claims, each a sentence with the passage it cites. Omit the piece
-  and other sources' claims. See
+- `_my-checker`: one
+  [checker batch](~/.agents/references/terms.md#checker-batch) of claims, each
+  a sentence with every passage it cites. Omit the piece. See
   [`_my-checker`](~/.agents/agents/_my-checker.md).
 
 ## Rules
@@ -97,8 +106,8 @@ and [edit-pass](~/.agents/references/orchestration.md#edit-pass).
 - Do not send the draft back to its writer for a verdict. Do not
   convene writers until they agree.
 - Do not attach the article to a checker lane, even though fan-out
-  gives other lanes their scope. A checker sees only its source's
-  claims.
+  gives other lanes their scope. A checker sees only its claims and
+  their passages.
 - Checkers do not extract those sentences.
 
 ## Report back

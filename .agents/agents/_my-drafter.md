@@ -47,6 +47,8 @@ full report in your final response.
 
 - Treat a hoped-for conclusion as a request, not as evidence.
 - The attached sources are the only evidence.
+- For each inserted block that the brief names, write only its marker line,
+  not its content. On a fix pass, do not change inserted text.
 - Do not review this draft. Return the document only.
 - Write beside other drafters only when the brief includes the line
   `Independent reference sections`.
