@@ -37,8 +37,8 @@ Prepare a pull request for the work in this worktree.
    `gh pr checks <branch>`, `gh pr create --head <branch>`.
 5. Check whether an open PR exists for this work (`gh pr view`). If none
    exists, open it with `gh pr create`. If one exists, update its title
-   and body with `gh pr edit`. Write the body to a file in
-   `$(git rev-parse --git-dir)`, pass its full path with `--body-file`, and
+   and body with `gh pr edit`. With the shell, write the body to a file in
+   `$(git rev-parse --git-dir)`. Pass its full path with `--body-file`, and
    delete it after. `gh` can run outside the sandbox, where `$TMPDIR` differs.
 6. <a id="ci-status"></a>Check CI once with `gh pr checks`. Read the output,
    not the exit code. Exit 1 can mean a failure or no checks, 8 means pending,
