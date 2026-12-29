@@ -323,7 +323,7 @@ and makes no network requests. See
 | `my-debug`             | Diagnose a failure without applying a fix.                     |
 | `my-deps`              | Explain a dependency and its uses.                             |
 | `my-explain`           | Explain code or a concept.                                     |
-| `my-pickup-ticket`     | Take one ticket through triage to one pull request.            |
+| `my-pickup-ticket`     | Take a ticket, or a grouped batch, through triage to a result. |
 | `my-plan`              | Explore and scope work before coding.                          |
 | `my-pr`                | Open or update a pull request for the work in the worktree.    |
 | `my-research`          | Research a question and map the possibilities.                 |
@@ -392,8 +392,10 @@ writes the same compact task list itself. It does not start `my-plan`.
 `my-research` keeps no state on disk. It hands off its answer block in the
 conversation.
 
-`my-pickup-ticket` starts from a ticket. It picks the lightest route through
-these skills, and holds the ticket to one worktree and one pull request.
+`my-pickup-ticket` starts from a ticket, or a batch of related tickets that
+you group. It picks the lightest route through these skills, and holds the run
+to one worktree and one pull request. A ticket that asks only for a report,
+comments, or issues ends without a pull request.
 
 When no user can answer an important question, `my-research`, `my-plan`,
 `my-build`, and `my-pickup-ticket` stop before they build. The final message
@@ -495,17 +497,20 @@ Claude with `--dangerously-skip-permissions`.
 ~/.claude/claude-issue-runner.sh --resume <meta.json> --answers "1: A. 2: B."
 ```
 
-| Exit | Meaning                                                            |
-| ---- | ------------------------------------------------------------------ |
-| `0`  | An open pull request is linked to the issue.                       |
-| `20` | Claude has questions, or stopped with no open linked pull request. |
-| `42` | Usage limit. Resume after the reset time in the output.            |
-| `1`  | Error, or the run was interrupted.                                 |
+| Exit | Meaning                                                                                     |
+| ---- | ------------------------------------------------------------------------------------------- |
+| `0`  | Done. An open pull request is linked, or the ticket needed none. Then there is no `PR_URL`. |
+| `20` | Claude has questions, or stopped early with no open linked pull request.                    |
+| `42` | Usage limit. Resume after the reset time in the output.                                     |
+| `1`  | Error, or the run was interrupted.                                                          |
 
 When Claude has an important question, it stops before it builds. The script
 prints the questions in full and saves them next to the metadata. The driver
 sends them to the user, then resumes the same session with `--answers`. The
 research and the plan stay in context.
+
+The runner waits up to 2 hours for background subagents. Other `claude -p`
+runs keep the 30-minute setting.
 
 Run it with `--help` for each option and environment variable.
 

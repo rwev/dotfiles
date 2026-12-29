@@ -48,6 +48,9 @@ headless run.
 - An important question has high importance and high rework cost. Do not guess
   and do not wait. Finish the research that does not depend on it, then stop
   before you build.
+- Do not wait for an approval of work, such as of an outline. Continue, and
+  report what nobody approved. This does not permit an action that needs a yes,
+  such as a destructive one, and does not override a rule that says to stop.
 - End the final message with the block below. Put findings and risks before it
   and nothing after it. A driver finds the marker line, sends the block to the
   user as it is, and resumes this session with the answers.
@@ -94,9 +97,9 @@ tell you nothing new.
     late fix.
   - `batch`: implementers run no test and no compile. Use it when the tests
     compile code that peers are changing, share a build directory or another
-    resource, or are heavy. Nobody runs the failing-first run. The implementer
-    writes the tests first and says why they fail. The reviewer checks it by
-    reading.
+    resource, or are heavy. Implementers skip the failing-first run. The
+    implementer writes the tests first and says why they fail. The reviewer
+    checks it by reading.
 - <a id="batch-check"></a>In `batch` mode, the `coordinator` runs a
   `batch check`: one command with the `targeted tests` of every task that
   changed since the last one. Run it when no writer is running, because
@@ -106,6 +109,15 @@ tell you nothing new.
   - Fixed tasks join the next `batch check`. Do not run one per fix.
   - When a task fails its second `batch check`, give it one more fix pass. When
     it fails a third, stop and report.
+  - <a id="failing-proof"></a>For a bug fix, prove once that the new tests catch
+    the bug. Do it when the first `batch check` passes, no writer runs, and no
+    task of that check is committed. Save `git diff --binary <baseline>` of the
+    product paths, with new files added by `git add -N`, to a file in the
+    worktree's Git directory. The baseline is the commit before the first task.
+    Undo the patch with `git apply -R`, and run the new tests. They must fail.
+    Apply the patch again, and confirm that the diff is the same as before. One
+    run covers all tasks. Skip it when the tests cannot compile without the fix.
+    Send a test that still passes to its task's fix pass.
 - Do not run a separate build, typecheck, or lint for a task. The
   [full suite](#full-suite) covers them.
 
@@ -155,7 +167,9 @@ tell you nothing new.
   is done, run the full suite once: all tests, plus the project's build,
   typecheck, and lint when the tests do not cover them. When the last
   `targeted tests` run already did all of this on the same tree, use that
-  result. If the full suite fails, dispatch one new fix task through implement,
+  result. When a test fails that the change cannot affect, run it once more
+  alone. If it passes, report it as flaky and continue. If the full suite
+  fails, dispatch one new fix task through implement,
   [review-pass](#review-pass), and `targeted tests`, then run the full suite
   once more. If it still fails, stop and report. Do not start another fix
   task.
@@ -167,7 +181,14 @@ tell you nothing new.
   others, dispatch them at once. Do not wait for the rest of the group.
 - Do ready work first. When none is left, wait once with the harness's own wait
   or completion notice. Do not poll or sleep. Do not take a turn only to report
-  that you wait.
+  that you wait, except to end the turn for a background agent, as below.
+  - When nothing else is ready, dispatch in the foreground.
+  - A resumed agent can run only in the background in some harnesses. Without a
+    blocking wait tool, end the turn with one line that names the agent. The
+    completion notice starts the next turn, also in an unattended run. This does
+    not end the work.
+  - Do not wait on a marker file or in a timed loop. Only in a harness that
+    sends no notice, wait with one command that has a time limit.
 - Before dispatch, know each task ID, goal, dependencies, real write paths
   (including generated files and fixtures), read dependencies, and shared
   resources. Include Git index/HEAD, lockfiles, caches/build dirs, databases,
@@ -213,7 +234,7 @@ tell you nothing new.
 - Parallelize all independent work. Do not limit the number of agents. Use
   one lane when no independent work exists. Stay inline only when that skill
   says the role is optional. A skill that stops as unsupported still stops.
-- Two caps are the only exceptions to that agent limit rule:
+- Three caps are the only exceptions to that agent limit rule:
   - `_my-explorer` lanes. In `my-research`, `my-plan`, and `my-build`, use one
     lane for a localized change or a small repo. Add a lane only for a separate
     area or for web research. `my-research` and `my-plan` start at most four in
@@ -221,6 +242,8 @@ tell you nothing new.
   - `my-review` uses one lane by default and at most three. Split by files,
     never by checklist. Give each changed file to exactly one lane, and pair
     source with its tests.
+  - `_my-checker` lanes: see
+    [checker batch](~/.agents/references/terms.md#checker-batch).
 - Split into non-overlapping lanes: distinct questions, hypotheses, file
   clusters (pair source with its tests), or audit categories. Start lanes
   together and do not repeat an investigation.
@@ -291,6 +314,6 @@ tell you nothing new.
   pass has none. Do not re-run a pass.
 - Start a chunk's passes when its drafter stops. Do not wait for other
   chunks.
-- A checker lane gives a verdict per claim. Do not merge lanes.
+- A checker lane gives a verdict per claim. Do not merge verdicts.
 - Run the whole-document `_my-editor` pass only for a `long piece` with more
   than one chunk. A fix from that pass is a new chunk. Run its passes once.

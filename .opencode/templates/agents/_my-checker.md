@@ -1,5 +1,5 @@
 ---
-description: Judges each claim that cites one source against its passage.
+description: Judges each claim against the passages it cites.
 mode: subagent
 permissions:
   - { action: edit, resource: "*", effect: deny }
