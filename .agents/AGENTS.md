@@ -25,6 +25,11 @@ override these defaults.
 - Do what was asked — no more, no less. Don't add scope, options, or "while I'm here" changes.
 - Ask when a choice is both important and costly to redo, such as unclear intent or a hard-to-reverse step. Otherwise decide and give a one-line reason.
 - Report outcomes honestly: if something failed, was skipped, or is unverified, say so plainly.
+- When you notice a problem outside the task, do not fix it. List it in the
+  final report and offer to file an issue. File only after the user says yes.
+  When no user can answer, only list it.
+- As a subagent, put such a problem in your report. Keep it out of your status
+  and verdict.
 
 ## Writing code
 
