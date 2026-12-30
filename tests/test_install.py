@@ -92,6 +92,21 @@ class InstallerTests(unittest.TestCase):
                 else ('dir',) if p.is_dir() else ('file', p.read_bytes())
                 for p in self.home.rglob('*')}
 
+    def copy_repo(self):
+        # A whole-tree copy fails on the unreadable placeholders that a sandbox leaves in the checkout.
+        fixture = Path(self.tmp.name) / 'repo'
+        fixture.mkdir()
+        shutil.copytree(ROOT / 'install', fixture / 'install')
+        for folder in ['.agents', '.opencode/templates', '.claude/templates', '.copilot']:
+            shutil.copytree(ROOT / folder, fixture / folder)
+        for path in ['install.sh', '.claude/settings.json', '.claude/statusline.sh',
+                     '.claude/claude-issue-runner.sh', '.claude/keepalive-check.sh',
+                     '.claude/post-merge.sh', '.opencode/opencode.json']:
+            target = fixture / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROOT / path, target)
+        return fixture
+
     def test_clean_and_idempotent(self):
         self.install('--tools=claude,opencode,copilot')
         self.assertEqual(len(list((self.home / '.agents/skills').iterdir())), 17)
@@ -684,17 +699,7 @@ class InstallerTests(unittest.TestCase):
         self.assertIsInstance(json.loads((claude / 'settings.json').read_text()), dict)
 
     def test_legacy_unrelated_children(self):
-        fixture = Path(self.tmp.name) / 'repo'
-        fixture.mkdir()
-        shutil.copytree(ROOT / 'install', fixture / 'install')
-        for folder in ['.agents', '.opencode/templates', '.claude/templates', '.copilot']:
-            shutil.copytree(ROOT / folder, fixture / folder)
-        for path in ['install.sh', '.claude/settings.json', '.claude/statusline.sh',
-                     '.claude/claude-issue-runner.sh', '.claude/keepalive-check.sh',
-                     '.claude/post-merge.sh', '.opencode/opencode.json']:
-            target = fixture / path
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(ROOT / path, target)
+        fixture = self.copy_repo()
         self.root = fixture
         for harness, folder in [('.claude', 'skills'), ('.claude', 'agents'),
                                 ('.claude', 'output-styles'), ('.opencode', 'agents')]:
@@ -978,8 +983,7 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(before, self.snapshot())
 
     def test_changed_default_still_arrives_beside_an_app_change(self):
-        fixture = Path(self.tmp.name) / 'repo'
-        shutil.copytree(ROOT, fixture, ignore=shutil.ignore_patterns('.git', 'tests'))
+        fixture = self.copy_repo()
         self.root = fixture
         self.install('--tools=claude')
         live = self.home / '.claude/settings.json'
