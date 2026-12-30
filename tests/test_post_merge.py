@@ -89,7 +89,7 @@ class PostMergeTests(unittest.TestCase):
         self.env = {
             'PATH': f'{self.tmp / "bin"}:{os.environ["PATH"]}', 'HOME': str(self.tmp), 'FAKE': str(self.fake),
             'TMPDIR': str(self.scratch), 'CLAUDE_SESSIONS_DIR': str(self.sessions),
-            'CLAUDE_WORKSPACE_DIR': str(self.work), 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_RETRY_SECONDS': '0.05',
+            'CLAUDE_WORKSPACE_DIR': str(self.work), 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_RETRY_SECONDS': '0.01',
             **{f'GIT_{who}_{key}': value for who in ('AUTHOR', 'COMMITTER')
                for key, value in (('NAME', 'test'), ('EMAIL', 'test@example.invalid'))},
         }
@@ -699,7 +699,9 @@ class PostMergeTests(unittest.TestCase):
                 if line.startswith('[branch "worktree-')]
 
     def unlock_on_sleep(self, lock):
-        (self.tmp / 'bin/sleep').write_text(f'#!/bin/sh\nrm -f "{lock}"\n')
+        """Remove the lock in the 19th wait, so that only the 20th try can pass."""
+        (self.tmp / 'bin/sleep').write_text(f'#!/bin/sh\necho x >> "$FAKE/waits"\n'
+                                            f'[ $(wc -l < "$FAKE/waits") -lt 19 ] || rm -f "{lock}"\n')
         (self.tmp / 'bin/sleep').chmod(0o755)
 
     def test_waits_for_a_config_lock_that_goes_away(self):

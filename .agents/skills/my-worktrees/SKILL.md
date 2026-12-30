@@ -23,10 +23,11 @@ work.
 3. Report what was removed. For each `kept` line, give the reason and the next
    step, such as a commit, a push, or a file to copy out.
 4. A `kept branch <name>` line means that the branch, or its `branch.<name>`
-   section in `.git/config`, is still there. Usually another session holds a
-   Git lock. Wait until that session is done. Then run `git branch -D <name>`
-   when the branch exists. When only the section is left, run
-   `git config --remove-section branch.<name>`.
+   section in `.git/config`, is still there. Usually a
+   Git lock caused this. Each sandboxed Claude command holds one while it runs,
+   also your own. Wait until the other commands end. Then, outside the sandbox,
+   run `git branch -D <name>` when the branch exists. When only the section is
+   left, run `git config --remove-section branch.<name>`.
 
 ## Rules
 

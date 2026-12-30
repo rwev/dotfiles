@@ -18,8 +18,8 @@ of the pull request, marks its session metadata as merged, checks its issues,
 changes the base of a stacked pull request, and tests each open pull request for
 conflicts. It never merges, pushes, or deletes a remote branch.
 It also cleans up a lost run: the status is running, and its lock file is free.
-When another process holds a Git lock, the fetch and the removal try again,
-up to 5 times in all.
+When another process holds a Git lock, the fetch and the removal wait for it,
+up to about one minute.
 
 Options:
   --dry-run   Change nothing, and print what a real run would do.

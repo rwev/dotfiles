@@ -1,21 +1,31 @@
 # shellcheck shell=bash
 # Git helpers for scripts that share a clone with other sessions. Source this file.
 
+GIT_LOCK_LASTS=""
+
 # Run git without output, and try again while another process holds a lock. On failure, set GIT_ERROR.
 git_retry() {
-  local try out code
-  for try in 1 2 3 4 5; do
+  # The last argument names the target, so one lasting lock costs one wait for all targets.
+  local try out code kind="${*:1:$#-1}"
+  # The Claude sandbox holds a placeholder on .git/config.lock while a sandboxed command runs, so this lock can last long.
+  for try in {1..60}; do
     code=0
     out="$(LC_ALL=C git "$@" 2>&1)" || code=$?
-    (( code )) || return 0
+    if (( ! code )); then
+      [[ "$GIT_LOCK_LASTS" != "$kind" ]] || GIT_LOCK_LASTS=""
+      return 0
+    fi
     case "$out" in
       # A name conflict between two refs stays, so a second try cannot pass.
       *"cannot lock ref"*"exists; cannot create"*) break ;;
+      # No other process holds a lock that git cannot create.
+      *"cannot lock ref"*".lock': Permission denied"* | *"cannot lock ref"*".lock': Read-only file system"*) break ;;
       *"could not lock"* | *"cannot lock ref"* | *"incorrect old value provided"* | \
         *"Unable to create '"*".lock': File exists"*) ;;
       *) break ;;
     esac
-    (( try == 5 )) || sleep "${GIT_RETRY_SECONDS:-1}"
+    [[ "$GIT_LOCK_LASTS" != "$kind" ]] || break
+    if (( try < 60 )); then sleep "${GIT_RETRY_SECONDS:-1}"; else GIT_LOCK_LASTS="$kind"; fi
   done
   # A remote URL can hold a token.
   out="$(LC_ALL=C sed -E 's#//[^/[:space:]]*@#//#g' <<< "$out")"

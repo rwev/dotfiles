@@ -36,7 +36,7 @@ class WorktreeTests(unittest.TestCase):
         (self.bin / 'gh').chmod(0o755)
         self.env = {
             'PATH': f'{self.bin}:{os.environ["PATH"]}', 'HOME': str(self.tmp), 'MERGED': str(self.merged),
-            'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_RETRY_SECONDS': '0.05',
+            'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_RETRY_SECONDS': '0.01',
             **{f'GIT_{who}_{key}': value for who in ('AUTHOR', 'COMMITTER')
                for key, value in (('NAME', 'test'), ('EMAIL', 'test@example.invalid'))},
         }
@@ -364,6 +364,19 @@ class WorktreeTests(unittest.TestCase):
         self.assertEqual(removed, f'removed       {path}')
         self.assertRegex(kept, r'^kept          branch worktree-done: error: could not lock config file ')
 
+    def test_a_lasting_config_lock_waits_once_for_all_worktrees(self):
+        for name in ('one', 'two'):
+            self.worktree(name)
+            self.git('config', f'branch.worktree-{name}.remote', 'origin')
+        waits = self.tmp / 'waits'
+        (self.bin / 'sleep').write_text(f'#!/bin/sh\necho x >> "{waits}"\n')
+        (self.bin / 'sleep').chmod(0o755)
+        (self.repo / '.git/config.lock').touch()
+        result = self.clean()
+        self.assertEqual((result.returncode, result.stderr), (0, ''))
+        self.assertEqual(result.stdout.count('kept          branch '), 2)
+        self.assertEqual(len(waits.read_text().split()), 59)
+
     def library(self, script, *args):
         return subprocess.run(['bash', '-c', f'set -euo pipefail; . "$0"; {script}', str(LIB), *args],
                               cwd=self.repo, env=self.env, capture_output=True, text=True, timeout=60)
@@ -385,11 +398,34 @@ class WorktreeTests(unittest.TestCase):
                         'fatal: incorrect old value provided',
                         "fatal: Unable to create '/r/.git/index.lock': File exists."):
             with self.subTest(message):
-                self.assertEqual(self.failing_git(message), (3, message, 5))
+                self.assertEqual(self.failing_git(message), (3, message, 60))
         self.assertEqual(self.failing_git('fatal: not a lock'), (3, 'fatal: not a lock', 1))
         self.assertEqual(self.failing_git('no prefix'), (3, 'no prefix', 1))
+        for reason in ('Permission denied', 'Read-only file system'):
+            message = f"error: cannot lock ref 'x': Unable to create '/r/x.lock': {reason}"
+            with self.subTest(message):
+                self.assertEqual(self.failing_git(message), (3, message, 1))
         conflict = "error: cannot lock ref 'r/a/b': 'r/a' exists; cannot create 'r/a/b'"
         self.assertEqual(self.failing_git(conflict), (3, conflict, 1))
+
+    def test_git_retry_succeeds_when_a_lock_goes_away_on_a_late_try(self):
+        log = self.tmp / 'tries'
+        alias = (f'alias.late=!echo x >> "{log}"; [ $(wc -l < "{log}") -ge 20 ] || '
+                 '{ echo "error: could not lock config file .git/config" >&2; exit 3; }; :')
+        result = self.library('git_retry -c "$1" late', alias)
+        self.assertEqual((result.returncode, result.stderr), (0, ''))
+        self.assertEqual(len(log.read_text().split()), 20)
+
+    def test_git_retry_tries_once_after_a_lock_outlasts_it_until_a_success(self):
+        log, free = self.tmp / 'tries', self.tmp / 'free'
+        alias = (f'alias.run=!echo x >> "{log}"; [ -e "{free}" ] || '
+                 '{ echo "error: could not lock config file .git/config" >&2; exit 3; }; :')
+        script = ('run() { : > "$2"; git_retry -c "$1" run "$4" || true; echo $(wc -l < "$2"); }; '
+                  'run "$1" "$2" "$3" a; run "$1" "$2" "$3" b; git_retry rev-parse HEAD; run "$1" "$2" "$3" c; '
+                  ': > "$3"; run "$1" "$2" "$3" d; rm "$3"; run "$1" "$2" "$3" e')
+        result = self.library(script, alias, str(log), str(free))
+        self.assertEqual(result.stderr, '')
+        self.assertEqual(result.stdout.split(), ['60', '1', '1', '1', '60'])
 
     def test_git_retry_removes_a_token_from_the_error(self):
         _, error, _ = self.failing_git('fatal: cannot reach https://u:SECRET@github.com/a/b')
