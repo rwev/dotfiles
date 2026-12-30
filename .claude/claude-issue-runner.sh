@@ -21,8 +21,8 @@ Options:
                             Needs --resume.
 
 Exit codes:
-  0   Done. An open pull request is linked, or the ticket needed none (no PR_URL).
-  20  Needs input, or stopped without an open linked pull request.
+  0   Done. An open pull request is found, or the ticket needed none (no PR_URL).
+  20  Needs input, or stopped without an open pull request.
   42  Usage limit. Resume after the reset time in the output.
   1   Error, or the run was interrupted.
 
@@ -255,17 +255,34 @@ questions_text() {
   jq -r --arg marker "$MARKER" '.result | .[match($marker).offset:] | sub("^\\s+"; "")' "$RUN_STEM-run.json"
 }
 
-# Print the URL of an open linked pull request. Return 1 when there is none and
-# 2 when GitHub cannot tell. The issue query has no state, so ask for each one.
+# GitHub does not link a stacked or partial pull request to its issue, so look for
+# the worktree's branch first. Print the URL of the open pull request. Return 1
+# when there is none and 2 when GitHub cannot tell.
 open_pr() {
-  local urls url state
+  local dir branch="" urls url pr found=()
+  dir="$(find_worktree)"
+  dir="${dir:-$WORKTREE}"
+  [[ ! -d "$dir" ]] || branch="$(git -C "$dir" branch --show-current)" || branch=""
+  if [[ -n "$branch" ]]; then
+    url="$(gh pr list -R "$REPO" --head "$branch" --state open --json url,isCrossRepository \
+      --jq 'map(select(.isCrossRepository | not))[0].url // empty')" || return 2
+    [[ -z "$url" ]] || { printf '%s\n' "$url"; return 0; }
+  fi
+  # The issue query has no state, so ask for each one.
   urls="$(gh issue view "$ISSUE" -R "$REPO" --json closedByPullRequestsReferences \
     --jq '.closedByPullRequestsReferences[].url')" || return 2
   for url in $urls; do
-    state="$(gh pr view "$url" --json state --jq .state)" || return 2
-    [[ "$state" != OPEN ]] || { printf '%s\n' "$url"; return 0; }
+    pr="$(gh pr view "$url" --json state --jq .state)" || return 2
+    [[ "$pr" != OPEN ]] || { printf '%s\n' "$url"; return 0; }
   done
-  return 1
+  # Claude can also name a parent or a related pull request, so the body must claim this issue.
+  for url in $(result_text | grep -oE "https://github\.com/$REPO/pull/[0-9]+" | sort -u); do
+    pr="$(gh pr view "$url" --json state,body)" || return 2
+    ! jq -e --arg claim "\\b(close[sd]?|fix(es|ed)?|resolve[sd]?|part of):?\\s+(($REPO)?#|https://github\\.com/$REPO/issues/)$ISSUE\\b" \
+      '.state == "OPEN" and (.body // "" | test($claim; "i"))' <<< "$pr" >/dev/null || found+=("$url")
+  done
+  (( ${#found[@]} == 1 )) || return 1
+  printf '%s\n' "${found[0]}"
 }
 
 # Usage: finish <exit code> <STATUS word> <meta status> <note> <text> [extra JSON] [KEY=value]

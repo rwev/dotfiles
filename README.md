@@ -499,8 +499,8 @@ Claude with `--dangerously-skip-permissions`.
 
 | Exit | Meaning                                                                                     |
 | ---- | ------------------------------------------------------------------------------------------- |
-| `0`  | Done. An open pull request is linked, or the ticket needed none. Then there is no `PR_URL`. |
-| `20` | Claude has questions, or stopped early with no open linked pull request.                    |
+| `0`  | Done. An open pull request is found, or the ticket needed none. Then there is no `PR_URL`.  |
+| `20` | Claude has questions, or stopped early with no open pull request.                           |
 | `42` | Usage limit. Resume after the reset time in the output.                                     |
 | `1`  | Error, or the run was interrupted.                                                          |
 
@@ -508,6 +508,13 @@ When Claude has an important question, it stops before it builds. The script
 prints the questions in full and saves them next to the metadata. The driver
 sends them to the user, then resumes the same session with `--answers`. The
 research and the plan stay in context.
+
+To find the pull request, the runner tries these in order:
+
+1. The open pull request of the worktree's branch. A stacked one counts.
+2. An open pull request that GitHub links to the issue.
+3. A pull request URL in Claude's final message. It must be open, and its body
+   must close the issue or say that it is part of it.
 
 The runner waits for background subagents with no time limit. To set one, set
 `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` in milliseconds. Other `claude -p` runs
