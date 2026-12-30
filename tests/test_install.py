@@ -215,9 +215,10 @@ class InstallerTests(unittest.TestCase):
         result = subprocess.run(['bash', '-c', "printf '%s' " + settings['statusLine']['command']], capture_output=True, text=True)
         self.assertEqual(result.stdout, str(self.home / 'claude/statusline.sh'))
         self.assertEqual(result.stderr, '')
-        runner = self.home / 'claude/claude-issue-runner.sh'
-        self.assertEqual(runner.resolve(), ROOT / '.claude/claude-issue-runner.sh')
-        self.assertTrue(os.access(runner, os.X_OK))
+        for name in ['claude-issue-runner.sh', 'keepalive-check.sh', 'post-merge.sh']:
+            script = self.home / 'claude' / name
+            self.assertEqual(script.resolve(), ROOT / '.claude' / name)
+            self.assertTrue(os.access(script, os.X_OK), name)
 
     def test_grok_default_and_idempotent(self):
         self.install()
@@ -689,7 +690,8 @@ class InstallerTests(unittest.TestCase):
         for folder in ['.agents', '.opencode/templates', '.claude/templates', '.copilot']:
             shutil.copytree(ROOT / folder, fixture / folder)
         for path in ['install.sh', '.claude/settings.json', '.claude/statusline.sh',
-                     '.claude/claude-issue-runner.sh', '.opencode/opencode.json']:
+                     '.claude/claude-issue-runner.sh', '.claude/keepalive-check.sh',
+                     '.claude/post-merge.sh', '.opencode/opencode.json']:
             target = fixture / path
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / path, target)
