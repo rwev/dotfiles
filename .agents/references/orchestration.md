@@ -32,7 +32,8 @@ subagent:
 3. Commit with [my-commit](~/.agents/skills/my-commit/SKILL.md), then run
    [my-pr](~/.agents/skills/my-pr/SKILL.md).
 4. Say "Small change: no independent review" in the final report and the pull
-   request body.
+   request body. Handle open defects per
+   [Report back](~/.agents/skills/my-build/SKILL.md#report-back).
 
 Leave this path when a line stops holding, or when the check or the full
 suite still fails after one fix. Then run the build loop from its first step,
