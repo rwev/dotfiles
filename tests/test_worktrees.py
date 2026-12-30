@@ -179,6 +179,95 @@ class WorktreeTests(unittest.TestCase):
         self.assertIn('Cannot read pull requests', result.stderr)
         self.assertTrue(path.exists())
 
+    def test_branch_takes_only_that_worktree(self):
+        one, two = self.worktree('one'), self.worktree('two')
+        result = self.clean('--branch=worktree-one')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([one.exists(), two.exists()], [False, True])
+        self.assertNotIn(str(two), result.stdout)
+        self.assertEqual(self.local_refs(), ['main', 'worktree-two'])
+        empty = self.clean('--branch=')
+        self.assertEqual(empty.returncode, 2)
+        self.assertIn('[--branch=NAME] [--save-local-properties]', empty.stderr)
+        self.assertTrue(two.exists())
+
+    def android(self, name='app', text='sdk.dir=/opt/sdk\n'):
+        """Make a merged worktree whose ignored local.properties the main checkout lacks."""
+        (self.repo / '.git/info/exclude').write_text('local.properties\nkeys.txt\n')
+        path = self.worktree(name)
+        (path / 'local.properties').write_text(text)
+        return path
+
+    def test_saves_local_properties_and_removes_the_worktree(self):
+        path = self.android()
+        (path / 'local.properties').chmod(0o600)
+        target = self.repo / 'local.properties'
+        self.assertIn('ignored file exists only here: local.properties', self.clean().stdout)
+        result = self.clean('--save-local-properties')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [f'saved         {target}', f'removed       {path}'])
+        self.assertEqual(target.read_text(), 'sdk.dir=/opt/sdk\n')
+        self.assertEqual(target.stat().st_mode & 0o777, 0o600)
+        self.assertFalse(path.exists())
+
+    def test_dry_run_saves_no_local_properties(self):
+        path = self.android()
+        result = self.clean('--save-local-properties', '--dry-run')
+        self.assertEqual(result.stdout.splitlines(),
+                         [f'would save    {self.repo / "local.properties"}', f'would remove  {path}'])
+        self.assertFalse((self.repo / 'local.properties').exists())
+        self.assertTrue(path.exists())
+
+    def test_never_overwrites_local_properties(self):
+        path = self.android()
+        target = self.repo / 'local.properties'
+        target.write_text('sdk.dir=/elsewhere\n')
+        result = self.clean('--save-local-properties')
+        self.assertIn(f'{path}: ignored file exists only here: local.properties', result.stdout)
+        self.assertEqual(target.read_text(), 'sdk.dir=/elsewhere\n')
+        self.assertTrue(path.exists())
+        target.unlink()
+        target.symlink_to(self.tmp / 'nowhere')
+        self.assertIn('kept', self.clean('--save-local-properties').stdout)
+        self.assertFalse((self.tmp / 'nowhere').exists())
+        self.assertTrue(path.exists())
+
+    def test_identical_local_properties_do_not_block(self):
+        path = self.android()
+        (self.repo / 'local.properties').write_text('sdk.dir=/opt/sdk\n')
+        result = self.clean('--save-local-properties')
+        self.assertEqual(result.stdout.splitlines(), [f'removed       {path}'])
+
+    def test_a_second_worktree_with_the_saved_local_properties_is_removed(self):
+        first, second = self.android('first'), self.android('second')
+        result = self.clean('--save-local-properties')
+        self.assertEqual(result.stdout.count('saved  '), 1, result.stdout)
+        self.assertEqual([first.exists(), second.exists()], [False, False])
+
+    def test_a_kept_worktree_saves_no_local_properties(self):
+        secret = self.android('secret')
+        (secret / 'keys.txt').write_text('only here\n')
+        dirty = self.android('dirty')
+        (dirty / 'half.txt').write_text('not committed\n')
+        locked = self.android('locked')
+        self.lock(locked, os.getpid())
+        result = self.clean('--closed', '--save-local-properties')
+        self.assertEqual(result.stdout.count('kept  '), 3, result.stdout)
+        self.assertNotIn('saved', result.stdout)
+        self.assertFalse((self.repo / 'local.properties').exists())
+
+    def test_keeps_local_properties_that_the_main_checkout_does_not_ignore(self):
+        path = self.worktree('app', commit=False, merged=False)
+        with (path / '.gitignore').open('a') as ignore:
+            ignore.write('local.properties\n')
+        self.git('commit', '-qam', 'ignore it here only', cwd=path)
+        (self.merged / 'worktree-app').write_text(self.git('rev-parse', 'HEAD', cwd=path) + '\n')
+        (path / 'local.properties').write_text('sdk.dir=/opt/sdk\n')
+        result = self.clean('--save-local-properties')
+        self.assertIn('ignored file exists only here: local.properties', result.stdout)
+        self.assertFalse((self.repo / 'local.properties').exists())
+        self.assertTrue(path.exists())
+
     def test_first_edit_leaves_the_main_checkout_alone(self):
         self.git('commit', '-q', '--allow-empty', '-m', 'newer on the remote')
         self.git('push', '-q', 'origin', 'HEAD:main')
