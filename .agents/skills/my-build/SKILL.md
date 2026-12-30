@@ -119,3 +119,23 @@ for `NEEDS_CONTEXT`, `BLOCKED`, `DONE_WITH_CONCERNS`, and
 
 - Right-size tasks; one small deliverable may stay one task.
 - Keep going between tasks until all are `completed` or one blocks.
+
+## Report back
+
+Give the pull request URL and the check results. Then list each open defect:
+a real defect or risk that the build leaves unfixed, in or outside the task.
+Take them from unfixed findings, concerns, and your own notes. For each one,
+give `file:line` and what can go wrong. Put them in this order:
+
+1. Data integrity: lost, corrupted, duplicated, stale, or exposed data.
+2. User-facing behavior: a wrong result, a failed or confusing action, or a
+   misleading message.
+3. Other defects, such as a crash or a resource leak.
+
+Do not stop at the list. Offer to file issues for the most important ones,
+above all from groups 1 and 2. Name them, so that the user can answer with one
+yes. Do not offer an issue for a nit or a `clean code` finding. File only after
+the user says yes. When no user can answer, only list them.
+
+File each issue with `gh issue create`. On a GitLab remote, use
+`glab issue create`.
