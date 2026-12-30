@@ -6,6 +6,8 @@ CLAUDE_BIN="${CLAUDE_BIN:-$HOME/.local/bin/claude}"
 WORKSPACE_DIR="${CLAUDE_WORKSPACE_DIR:-/workspace}"
 SESSIONS_DIR="${CLAUDE_SESSIONS_DIR:-/workspace/claude-sessions}"
 export CLAUDE_CODE_SUBAGENT_MODEL="${CLAUDE_CODE_SUBAGENT_MODEL:-sonnet}"
+# shellcheck source=../.agents/skills/my-worktrees/git-lib.sh
+. "$(dirname "$(realpath "$0")")/../.agents/skills/my-worktrees/git-lib.sh"
 
 usage() {
   cat <<'USAGE'
@@ -21,10 +23,17 @@ Options:
                             Needs --resume.
 
 Exit codes:
-  0   Done. An open pull request is found, or the ticket needed none (no PR_URL).
+  0   Done. A pull request is open, or was merged during the run. Or the ticket
+      needed none (no PR_URL).
   20  Needs input, or stopped without an open pull request.
   42  Usage limit. Resume after the reset time in the output.
   1   Error, or the run was interrupted.
+
+Jobs without a ticket:
+  A fresh run needs --issue. For a job without a ticket, create an issue first and put
+  the job in it. Claude posts its result as a comment and ends with
+  NO_PULL_REQUEST:. The runner then exits 0 with no PR_URL. Never start Claude
+  with your own wrapper.
 
 Questions:
   1. Claude stops with an OPEN_QUESTIONS: section. The script prints it in full
@@ -39,6 +48,7 @@ Environment:
   CLAUDE_WORKSPACE_DIR        Parent of the checkouts (default: /workspace).
   CLAUDE_BIN                  Claude CLI (default: ~/.local/bin/claude).
   CLAUDE_CODE_SUBAGENT_MODEL  Subagent model (default: sonnet).
+  GIT_RETRY_SECONDS           Wait before a retry on a Git lock (default: 1).
 USAGE
 }
 
@@ -82,6 +92,8 @@ if [[ -n "$RESUME_META" ]]; then
   REPO="$(meta_get .repo)"
   ISSUE="$(meta_get '.issue // .issue_number')"
 else
+  [[ -z "$REPO" || -n "$ISSUE" ]] ||
+    die "Give --issue. For a job without a ticket, create an issue first with gh issue create."
   [[ -n "$REPO" && -n "$ISSUE" ]] || { usage >&2; die "Give --repo and --issue, or --resume"; }
   [[ -z "$ANSWERS" ]] || die "--answers needs --resume"
 fi
@@ -97,7 +109,7 @@ RUN_STEM="$STEM-$(date -u +%Y%m%dT%H%M%S.%3NZ)"
 QUESTIONS_FILE="${META_FILE%.json}-questions.md"
 
 exec 9>"$STEM.lock"
-flock -n 9 || die "Another run holds the lock for $REPO#$ISSUE"
+flock -w 2 9 || die "Another run holds the lock for $REPO#$ISSUE"
 
 if [[ -n "$RESUME_META" ]]; then
   SESSION_ID="$(meta_get .session_id)"
@@ -134,7 +146,6 @@ git_dir() { git -C "$1" rev-parse --path-format=absolute "$2" 2>/dev/null || tru
 # Usage: save_meta <status> <note> [extra JSON object]
 save_meta() {
   local old found tmp
-  STATUS="$1"
   found="$(find_worktree)"
   WORKTREE="${found:-$WORKTREE}"
   old="$(jq -ce 'select(type == "object")' "$META_FILE" 2>/dev/null)" || old='{}'
@@ -147,6 +158,7 @@ save_meta() {
         updated_at: (now | todate)}
       + (if $worktree == "" then {} else {$worktree} end) + $extra | del(.pr_url | nulls)' > "$tmp"
   mv "$tmp" "$META_FILE"
+  STATUS="$1"
 }
 
 stop_claude() {
@@ -167,12 +179,15 @@ cleanup() {
 }
 
 prepare_checkout() {
-  local default
-  if [[ ! -e "$BASE_DIR/.git" ]]; then
-    gh repo clone "$REPO" "$BASE_DIR" >&2 || die "Cannot clone $REPO"
-    return
-  fi
-  git -C "$BASE_DIR" fetch --quiet origin --prune >&2 || { printf 'Warning: cannot fetch %s\n' "$REPO" >&2; return 0; }
+  local default lock
+  exec {lock}> "$SESSIONS_DIR/${REPO/\//--}.clone.lock"
+  flock "$lock"
+  [[ -e "$BASE_DIR" ]] || gh repo clone "$REPO" "$BASE_DIR" >&2 {lock}>&- || die "Cannot clone $REPO"
+  exec {lock}>&-
+  is_clone_of "$BASE_DIR" "$REPO" ||
+    finish 1 ERROR error "$BASE_DIR is not a clone of $REPO" "$BASE_DIR is not a clone of $REPO"
+  git_retry -C "$BASE_DIR" fetch --quiet origin --prune ||
+    { printf 'Warning: cannot fetch %s: %s\n' "$REPO" "$GIT_ERROR" >&2; return 0; }
   default="$(git -C "$BASE_DIR" symbolic-ref --quiet --short refs/remotes/origin/HEAD)" || return 0
   [[ "$(git -C "$BASE_DIR" branch --show-current)" == "${default#origin/}" ]] || return 0
   [[ -z "$(git -C "$BASE_DIR" status --porcelain)" ]] || return 0
@@ -255,32 +270,46 @@ questions_text() {
   jq -r --arg marker "$MARKER" '.result | .[match($marker).offset:] | sub("^\\s+"; "")' "$RUN_STEM-run.json"
 }
 
+# Print OPEN, or MERGED for a merge during this run, from a pull request as JSON.
+pr_state() {
+  jq -r --arg since "$STARTED" 'if .state == "OPEN" then .state
+    elif .state == "MERGED" and .mergedAt >= $since then .state else empty end'
+}
+
 # GitHub does not link a stacked or partial pull request to its issue, so look for
-# the worktree's branch first. Print the URL of the open pull request. Return 1
-# when there is none and 2 when GitHub cannot tell.
-open_pr() {
-  local dir branch="" urls url pr found=()
+# the worktree's branch first. Return 1 when there is none and 2 when GitHub cannot tell.
+run_pr() {
+  local dir branch="" urls url pr state merged="" found=() found_merged=()
   dir="$(find_worktree)"
   dir="${dir:-$WORKTREE}"
   [[ ! -d "$dir" ]] || branch="$(git -C "$dir" branch --show-current)" || branch=""
   if [[ -n "$branch" ]]; then
-    url="$(gh pr list -R "$REPO" --head "$branch" --state open --json url,isCrossRepository \
-      --jq 'map(select(.isCrossRepository | not))[0].url // empty')" || return 2
+    pr="$(gh pr list -R "$REPO" --head "$branch" --state all --json url,isCrossRepository,state,mergedAt)" || return 2
+    url="$(jq -r --arg since "$STARTED" 'map(select(.isCrossRepository | not))
+      | (map(select(.state == "OPEN")) + map(select(.state == "MERGED" and .mergedAt >= $since)))[0].url
+      // empty' <<< "$pr")" || return 2
     [[ -z "$url" ]] || { printf '%s\n' "$url"; return 0; }
   fi
   # The issue query has no state, so ask for each one.
   urls="$(gh issue view "$ISSUE" -R "$REPO" --json closedByPullRequestsReferences \
     --jq '.closedByPullRequestsReferences[].url')" || return 2
   for url in $urls; do
-    pr="$(gh pr view "$url" --json state --jq .state)" || return 2
-    [[ "$pr" != OPEN ]] || { printf '%s\n' "$url"; return 0; }
+    pr="$(gh pr view "$url" --json state,mergedAt)" || return 2
+    state="$(pr_state <<< "$pr")" || return 2
+    [[ "$state" != OPEN ]] || { printf '%s\n' "$url"; return 0; }
+    [[ "$state" != MERGED ]] || merged="$url"
   done
+  [[ -z "$merged" ]] || { printf '%s\n' "$merged"; return 0; }
   # Claude can also name a parent or a related pull request, so the body must claim this issue.
   for url in $(result_text | grep -oE "https://github\.com/$REPO/pull/[0-9]+" | sort -u); do
-    pr="$(gh pr view "$url" --json state,body)" || return 2
-    ! jq -e --arg claim "\\b(close[sd]?|fix(es|ed)?|resolve[sd]?|part of):?\\s+(($REPO)?#|https://github\\.com/$REPO/issues/)$ISSUE\\b" \
-      '.state == "OPEN" and (.body // "" | test($claim; "i"))' <<< "$pr" >/dev/null || found+=("$url")
+    pr="$(gh pr view "$url" --json state,mergedAt,body)" || return 2
+    jq -e --arg claim "\\b(close[sd]?|fix(es|ed)?|resolve[sd]?|part of):?\\s+(($REPO)?#|https://github\\.com/$REPO/issues/)$ISSUE\\b" \
+      '.body // "" | test($claim; "i")' <<< "$pr" >/dev/null || continue
+    state="$(pr_state <<< "$pr")" || return 2
+    [[ "$state" != OPEN ]] || found+=("$url")
+    [[ "$state" != MERGED ]] || found_merged+=("$url")
   done
+  (( ${#found[@]} )) || found=("${found_merged[@]}")
   (( ${#found[@]} == 1 )) || return 1
   printf '%s\n' "${found[0]}"
 }
@@ -297,9 +326,11 @@ finish() {
 trap cleanup EXIT
 trap 'exit 1' INT TERM HUP
 
-MODE=resume
-[[ -n "$RESUME_META" ]] || { MODE=fresh; SESSION_ID="$(new_session_id)"; }
-save_meta running "Running /my-pickup-ticket"
+# A fresh run must not keep the pull request of an earlier one, which post-merge.sh would match.
+MODE=resume extra=""
+[[ -n "$RESUME_META" ]] || { MODE=fresh; extra='{"pr_url":null}'; SESSION_ID="$(new_session_id)"; }
+STARTED="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+save_meta running "Running /my-pickup-ticket" "$extra"
 prepare_checkout 9>&-
 run_claude "$MODE"
 VERDICT="$(classify)"
@@ -323,14 +354,14 @@ case "$VERDICT" in
       "$(jq -n --arg questions_file "$QUESTIONS_FILE" '{$questions_file}')" "QUESTIONS_FILE=$QUESTIONS_FILE" ;;
   FINISHED)
     PR_CHECK=0
-    PR_URL="$(open_pr)" || PR_CHECK=$?
+    PR_URL="$(run_pr)" || PR_CHECK=$?
     if (( PR_CHECK )) && jq -e --arg marker "$NO_PR_MARKER" '.result // "" | test($marker)' \
       "$RUN_STEM-run.json" >/dev/null; then
       finish 0 COMPLETED completed "No pull request needed" "$TEXT" '{"pr_url":null}'
     fi
     case "$PR_CHECK" in
       0) finish 0 COMPLETED completed "PR: $PR_URL" "$TEXT" "$(jq -n --arg pr_url "$PR_URL" '{$pr_url}')" "PR_URL=$PR_URL" ;;
-      1) finish 20 STOPPED stopped "No open pull request is linked to the issue" "$TEXT" ;;
+      1) finish 20 STOPPED stopped "No open pull request is linked to the issue" "$TEXT" '{"pr_url":null}' ;;
       *) finish 20 STOPPED stopped "Cannot check the linked pull requests with gh" "$TEXT" ;;
     esac ;;
   *)
