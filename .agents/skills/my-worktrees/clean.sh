@@ -3,6 +3,7 @@
 # With --closed, also take a locked one whose session ended and whose pull request
 # is merged or closed.
 set -euo pipefail
+. "$(dirname "${BASH_SOURCE[0]}")/git-lib.sh"
 
 dry_run=false
 closed=false
@@ -26,11 +27,13 @@ main="$(sed -n '1s/^worktree //p' <<< "$worktrees")"
 # An ignored directory counts as build output.
 only_here() {
   local file
-  while IFS= read -r file; do
+  while IFS= read -r -d '' file; do
+    [[ "$file" == '!! '* ]] || continue
+    file="${file:3}"
     [[ "$file" == */ || "${file##*/}" == .DS_Store ]] && continue
     $move && [[ "$file" == local.properties ]] && continue
     cmp -s "$1/$file" "$main/$file" || { printf '%s' "$file"; return; }
-  done < <(git -C "$1" status --porcelain --ignored | sed -n 's/^!! //p')
+  done < <(git -C "$1" status --porcelain --ignored -z)
 }
 
 # GitHub finds a pull request by the branch that the worktree pushed.
@@ -107,10 +110,12 @@ clean() {
     printf 'would remove  %s\n' "$path"
     return
   fi
-  if $locked; then git worktree unlock "$path"; fi
-  git worktree remove "$path"
-  git branch --quiet -D "$branch"
+  if { $locked && ! git_retry worktree unlock "$path"; } || ! git_retry worktree remove "$path"; then
+    printf 'kept          %s: git cannot remove it: %s\n' "$path" "$GIT_ERROR"
+    return
+  fi
   printf 'removed       %s\n' "$path"
+  delete_branch "$here" "$branch" || printf 'kept          branch %s: %s\n' "$branch" "$GIT_ERROR"
 }
 
 path=""
