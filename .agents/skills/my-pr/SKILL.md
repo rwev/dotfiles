@@ -19,11 +19,13 @@ Prepare a pull request for the work in this worktree.
 2. <a id="sync-base"></a>When the base has commits that the branch lacks, take
    them in and run the project's checks again. Use `git rebase <base>` before
    the first push. After it, use `git merge <base>` with a `chore:` message,
-   because a rebase needs a force-push. On a conflict, keep the intent of both
-   sides. When you cannot tell it, abort and ask. When no user can answer, push
-   without the new base, and name the conflict in the body and the report. Do
-   this once per push, here or in `my-build`. When the base moves again and
-   still merges cleanly, go on and say so.
+   because a rebase needs a force-push. Use `git merge` also when the branch
+   has a merge commit of the base. A rebase drops that commit and raises its
+   conflict again. On a conflict, keep the intent of both sides. When you cannot
+   tell it, abort and ask. When no user can answer, push without the new base,
+   and name the conflict in the body and the report. Do this once per push, here
+   or in `my-build`. When the base moves again and still merges cleanly, go on
+   and say so.
 3. Draft a PR title (concise, imperative) and a body: a short "what & why"
    summary, notable changes as bullets, and testing notes or follow-ups.
 4. Push. GitHub needs a branch for a pull request, and the worktree already has

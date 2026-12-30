@@ -261,9 +261,11 @@ tell you nothing new.
   that lane's paths. Delete the file when the pass ends. For the reviewer, also
   include test seams, pre-existing changes to ignore, owned paths, and
   `Files:`, when they exist. A commit range may label the diff. It does not
-  replace the diff file or the test output. A reviewer reads `git log` only
-  when the brief has no diff file. A standalone `my-review` or `my-security` run
-  sends test results only when available.
+  replace the diff file or the test output. Write a diff range in the brief with
+  three dots (`<base>...HEAD`), because other sessions move the base. Tell the
+  reviewer to do the same. A reviewer reads `git log` only when the brief has no
+  diff file. A standalone `my-review` or `my-security` run sends test results
+  only when available.
 - <a id="plan-file"></a>Save a final `## Plan` block with the shell to
   `$(git rev-parse --git-dir)/<task>.plan.md`. `<task>` is the ticket ID, else
   a short task name, not a task ID such as `T1`. Git cannot commit it there,
