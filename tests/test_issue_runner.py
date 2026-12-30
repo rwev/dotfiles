@@ -117,7 +117,7 @@ class IssueRunnerTests(unittest.TestCase):
         self.assertEqual(args[args.index('--output-format') + 1], 'json')
         self.assertIn('--dangerously-skip-permissions', args)
         self.assertEqual(json.loads(args[args.index('--settings') + 1]),
-                         {'env': {'CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS': '7200000'}})
+                         {'env': {'CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS': '0'}})
         self.assertEqual(self.call(1, 'subagent'), 'sonnet')
         prompt = self.call(1, 'prompt')
         self.assertTrue(prompt.startswith(f'/my-pickup-ticket {URL}\n'))
@@ -139,6 +139,14 @@ class IssueRunnerTests(unittest.TestCase):
                 self.assertIn('STATUS=STOPPED', out)
                 self.assertIn(f'Opened {PR}', out)
                 self.assertEqual(self.saved()['status'], 'stopped')
+
+    def test_background_wait_limit_comes_from_the_environment(self):
+        self.env['CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS'] = '5000'
+        self.reply()
+        self.fresh()
+        args = self.call(1, 'args').splitlines()
+        self.assertEqual(json.loads(args[args.index('--settings') + 1]),
+                         {'env': {'CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS': '5000'}})
 
     def test_no_pull_request_needed_is_done(self):
         unlinked = '{"closedByPullRequestsReferences":[]}'

@@ -218,8 +218,8 @@ PROMPT
 # Usage: run_claude fresh|resume
 run_claude() {
   local dir="$BASE_DIR" flags=(--output-format json --dangerously-skip-permissions --model "$MODEL" --effort "$EFFORT")
-  # The default of 30 minutes stopped long subagents, and a CLI setting beats the user's settings file.
-  flags+=(--settings '{"env":{"CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS":"7200000"}}')
+  # A time limit stopped long subagents (0 removes it), and a CLI setting beats the user's settings file.
+  flags+=(--settings '{"env":{"CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS":"'"${CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS:-0}"'"}}')
   if [[ "$1" == resume ]]; then
     [[ -z "$WORKTREE" || ! -d "$WORKTREE" ]] || dir="$WORKTREE"
     flags+=(--resume "$SESSION_ID")

@@ -509,8 +509,9 @@ prints the questions in full and saves them next to the metadata. The driver
 sends them to the user, then resumes the same session with `--answers`. The
 research and the plan stay in context.
 
-The runner waits up to 2 hours for background subagents. Other `claude -p`
-runs keep the 30-minute setting.
+The runner waits for background subagents with no time limit. To set one, set
+`CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` in milliseconds. Other `claude -p` runs
+keep the 30-minute setting.
 
 Run it with `--help` for each option and environment variable.
 
