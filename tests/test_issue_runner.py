@@ -31,7 +31,10 @@ FAKE_GH = r'''#!/bin/bash
 [[ ! -f "$FAKE/gh-fails" ]] || { echo 'gh: offline' >&2; exit 1; }
 case "$1 $2" in
   'issue view') printf '%s' "$FAKE_LINKED" | jq -r "${@: -1}" ;;
-  'pr view') printf '{"state":"%s"}' "$FAKE_PR_STATE" | jq -r "${@: -1}" ;;
+  'pr view')
+    if [[ "$*" == *state,body* ]]; then jq --arg url "$3" '.[$url]' <<< "$FAKE_PRS"
+    else printf '{"state":"%s"}' "$FAKE_PR_STATE" | jq -r "${@: -1}"; fi ;;
+  'pr list') jq --arg head "$6" '.[$head] // []' <<< "$FAKE_BRANCHES" | jq -r "${@: -1}" ;;
   'repo clone') git clone -q "$FAKE/../origin.git" "$4" ;;
   *) exit 9 ;;
 esac
@@ -56,7 +59,8 @@ class IssueRunnerTests(unittest.TestCase):
             'PATH': f"{self.path / 'bin'}:{os.environ['PATH']}", 'HOME': str(self.path),
             'CLAUDE_BIN': str(self.path / 'bin/claude'), 'CLAUDE_SESSIONS_DIR': str(self.sessions),
             'CLAUDE_WORKSPACE_DIR': str(self.path / 'work'), 'FAKE': str(self.fake),
-            'FAKE_PR_STATE': 'OPEN',
+            'FAKE_PR_STATE': 'OPEN', 'FAKE_BRANCHES': '{}',
+            'FAKE_PRS': json.dumps({PR: {'state': 'OPEN', 'body': 'Unrelated, see #7.'}}),
             'FAKE_LINKED': json.dumps({'closedByPullRequestsReferences': [{'number': 8, 'url': PR}]}),
             'GIT_AUTHOR_NAME': 't', 'GIT_AUTHOR_EMAIL': 't@example.com',
             'GIT_COMMITTER_NAME': 't', 'GIT_COMMITTER_EMAIL': 't@example.com',
@@ -117,7 +121,7 @@ class IssueRunnerTests(unittest.TestCase):
         self.assertEqual(args[args.index('--output-format') + 1], 'json')
         self.assertIn('--dangerously-skip-permissions', args)
         self.assertEqual(json.loads(args[args.index('--settings') + 1]),
-                         {'env': {'CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS': '7200000'}})
+                         {'env': {'CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS': '0'}})
         self.assertEqual(self.call(1, 'subagent'), 'sonnet')
         prompt = self.call(1, 'prompt')
         self.assertTrue(prompt.startswith(f'/my-pickup-ticket {URL}\n'))
@@ -139,6 +143,46 @@ class IssueRunnerTests(unittest.TestCase):
                 self.assertIn('STATUS=STOPPED', out)
                 self.assertIn(f'Opened {PR}', out)
                 self.assertEqual(self.saved()['status'], 'stopped')
+
+    def test_background_wait_limit_comes_from_the_environment(self):
+        self.env['CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS'] = '5000'
+        self.reply()
+        self.fresh()
+        args = self.call(1, 'args').splitlines()
+        self.assertEqual(json.loads(args[args.index('--settings') + 1]),
+                         {'env': {'CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS': '5000'}})
+
+    def test_the_worktree_branch_finds_an_unlinked_pull_request(self):
+        parent = 'https://github.com/acme/widget/pull/6'
+        worktree = self.add_worktree()
+        self.env['FAKE_LINKED'] = '{"closedByPullRequestsReferences":[]}'
+        self.env['FAKE_BRANCHES'] = json.dumps({'widget-7': [
+            {'url': 'https://github.com/acme/widget/pull/5', 'isCrossRepository': True},
+            {'url': PR, 'isCrossRepository': False}]})
+        self.meta.write_text(json.dumps({'session_id': 'old', 'repo': 'acme/widget', 'issue': 7,
+                                         'worktree': str(worktree)}))
+        self.reply(result=f'Stacked on {parent}.')
+        self.assertIn(f'PR_URL={PR}', self.resume().stdout)
+        saved = self.saved()
+        self.assertEqual((saved['status'], saved['pr_url']), ('completed', PR))
+
+    def test_a_reported_pull_request_must_claim_the_issue(self):
+        self.env['FAKE_LINKED'] = '{"closedByPullRequestsReferences":[]}'
+        parent = 'https://github.com/acme/widget/pull/6'
+        cases = [('Closes #7.', 'OPEN', True), ('Closes #9, closes #7', 'OPEN', True),
+                 ('Part of #7.', 'OPEN', True), ('Fixes acme/widget#7', 'OPEN', True),
+                 (f'Resolves {URL}', 'OPEN', True), ('Closes #7.', 'MERGED', False),
+                 ('Closes #70.', 'OPEN', False), ('Follow-up: #7.', 'OPEN', False),
+                 ('Closes other/repo#7', 'OPEN', False), (None, 'OPEN', False)]
+        for number, (body, state, found) in enumerate(cases, 1):
+            with self.subTest(body=body, state=state):
+                self.env['FAKE_PRS'] = json.dumps({
+                    parent: {'state': 'OPEN', 'body': 'Closes #3. #7 follows.'},
+                    PR: {'state': state, 'body': body}})
+                self.reply(number, result=f'Opened [the PR]({PR}), stacked on {parent}.')
+                out = self.fresh(code=0 if found else 20).stdout
+                self.assertEqual(f'PR_URL={PR}' in out, found)
+                self.assertNotIn(f'PR_URL={parent}', out)
 
     def test_no_pull_request_needed_is_done(self):
         unlinked = '{"closedByPullRequestsReferences":[]}'
