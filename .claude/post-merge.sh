@@ -216,7 +216,7 @@ if $OWN_BRANCH; then
     if [[ -n "$reason" ]]; then
       anomaly "kept ${WORKTREES[0]}: $reason"
     else
-      clean_args=(--closed --branch="$HEAD_BRANCH" --save-local-properties)
+      clean_args=(--closed --branch="$HEAD_BRANCH")
       if $DRY_RUN; then clean_args+=(--dry-run); fi
       code=0
       out="$(cd "$BASE_DIR" && bash "$CLEAN" "${clean_args[@]}")" || code=$?
