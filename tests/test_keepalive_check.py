@@ -144,6 +144,37 @@ class KeepaliveCheckTests(unittest.TestCase):
         self.assertIn('completed', self.check(code=10).stdout)
         self.assertEqual(self.rows()[-1], self.row('completed'))
 
+    def test_a_lost_run_is_reported_once_while_something_holds_its_lock(self):
+        self.processes()
+        self.meta(status='running', updated_at='2026-12-30T01:00:00Z')
+        self.lock()
+        self.assertIn('acme/widget#7 lost:', self.check(code=10).stdout)
+        with (self.sessions / 'acme--widget-7.lock').open() as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+            self.assertEqual(self.check().stdout, '')
+        self.assertEqual(self.check().stdout, '')
+        self.meta(status='running', updated_at='2026-12-30T02:00:00Z')
+        self.assertIn('acme/widget#7 lost:', self.check(code=10).stdout)
+
+    def test_a_merge_by_post_merge_is_recorded_without_a_report(self):
+        path = self.sessions / 'acme--widget-7.json'
+        self.ledger.write_text(self.row('completed') + '\n' + self.box('idle') + '\n')
+        self.processes()
+        self.meta(status='merged', updated_at='2026-12-30T01:00:00Z')
+        path.write_text(json.dumps({**json.loads(path.read_text()), 'post_merge': True}))
+        for _ in range(2):
+            self.assertEqual(self.check().stdout, '')
+        self.assertEqual(self.rows(), [self.row('completed'), self.box('idle'), self.row('merged')])
+        columns = self.ledger.read_text().splitlines()[-1].split('\t')
+        self.assertEqual(columns[3], '2026-12-30T01:00:00Z')
+        self.assertRegex(columns[4], r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$')
+
+    def test_post_merge_hides_only_the_merged_status(self):
+        self.meta()
+        path = self.sessions / 'acme--widget-7.json'
+        path.write_text(json.dumps({**json.loads(path.read_text()), 'post_merge': True}))
+        self.assertIn('acme/widget#7 completed:', self.check(code=10).stdout)
+
     def test_a_running_meta_appends_one_row(self):
         self.ledger.write_text(self.row('running', '') + '\n')
         self.meta(status='running')

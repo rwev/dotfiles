@@ -1,4 +1,5 @@
 """Run the post-merge script against a fake gh, a bare origin, a clone, and temporary metas."""
+import contextlib
 import fcntl
 import hashlib
 import json
@@ -12,6 +13,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / '.claude/post-merge.sh'
+CHECK = ROOT / '.claude/keepalive-check.sh'
 REPO_URL = 'https://github.com/acme/widget'
 PR_URL = f'{REPO_URL}/pull/8'
 OLD = '2020-01-01T00:00:00Z'
@@ -227,6 +229,7 @@ class PostMergeTests(unittest.TestCase):
         saved = json.loads(meta.read_text())
         self.assertEqual((saved['status'], saved['note'], saved['pr_url'], saved['custom'], saved['session_id']),
                          ('merged', f'Merged {PR_URL}', PR_URL, 'kept', 'abc'))
+        self.assertIs(saved['post_merge'], True)
         self.assertRegex(saved['updated_at'], r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$')
         self.assertEqual(self.git('rev-parse', f'origin/{self.default}'),
                          self.git('rev-parse', 'HEAD', cwd=self.seed))
@@ -260,30 +263,114 @@ class PostMergeTests(unittest.TestCase):
         self.merged_pr()
         self.assert_kept(self.post_merge(code=10, cwd=self.path), 'a process runs there')
 
+    def locks(self):
+        return sorted(path.name for path in self.sessions.glob('*.lock'))
+
     def test_keeps_a_worktree_that_a_running_session_names(self):
-        self.merged_pr()
-        other = self.meta('acme--widget-9.json', issue=9, status='running', pr_url=None, worktree=str(self.path))
-        before = other.read_text()
-        self.assert_kept(self.post_merge(code=10), 'a running session uses it')
-        self.assertEqual(other.read_text(), before)
+        for number, held in enumerate((False, True)):
+            with self.subTest(held=held):
+                if number:
+                    self.setUp()
+                self.merged_pr()
+                other = self.meta('acme--widget-9.json', issue=9, status='running', pr_url=None,
+                                  worktree=str(self.path))
+                before = other.read_text()
+                lock_path = self.sessions / 'acme--widget-9.lock'
+                with lock_path.open('w') if held else contextlib.nullcontext() as lock:
+                    if held:
+                        fcntl.flock(lock, fcntl.LOCK_EX)
+                    for args in (['--dry-run'], [], []):
+                        self.assert_kept(self.post_merge(*args, code=10), 'a running session uses it')
+                self.assertEqual(other.read_text(), before)
+                self.assertEqual(self.locks(), ['acme--widget-9.lock'] if held else [])
 
     def test_writes_no_meta_of_a_live_run(self):
-        for number, status in enumerate(('running', 'completed')):
-            with self.subTest(status):
+        for number, (status, held, reason) in enumerate((
+                ('running', False, 'its session is running'), ('running', True, 'a run holds its lock'),
+                ('completed', True, 'a run holds its lock'))):
+            with self.subTest(status=status, held=held):
                 if number:
                     self.setUp()
                 self.merged_pr()
                 meta = self.meta(status=status)
                 before = meta.read_text()
-                with (self.sessions / 'acme--widget-7.lock').open('w') as lock:
-                    if status == 'completed':
+                lock_path = self.sessions / 'acme--widget-7.lock'
+                with lock_path.open('w') if held else contextlib.nullcontext() as lock:
+                    if held:
                         fcntl.flock(lock, fcntl.LOCK_EX)
-                    for args in (['--dry-run'], []):
+                    for args in (['--dry-run'], [], []):
                         lines = self.post_merge(*args, code=10)
-                        reason = 'its session is running' if status == 'running' else 'a run holds its lock'
                         self.assertIn(f'ANOMALY   meta acme--widget-7.json not written, {reason}', lines)
                         self.assert_kept(lines, reason)
                 self.assertEqual(meta.read_text(), before)
+                self.assertEqual(self.locks(), ['acme--widget-7.lock'] if held else [])
+
+    def test_a_lock_that_this_run_creates_ends_no_run(self):
+        self.merged_pr()
+        self.meta('acme--widget-7-first.json')
+        running = self.meta(status='running', worktree=str(self.path))
+        before = running.read_text()
+        for args in (['--dry-run'], [], []):
+            lines = self.post_merge(*args, code=10)
+            self.assertIn('ANOMALY   meta acme--widget-7.json not written, its session is running', lines)
+            self.assert_kept(lines, 'its session is running')
+        self.assertEqual(running.read_text(), before)
+        result = self.keepalive()
+        self.assertEqual((result.returncode, result.stdout), (10, 'NOTHING_RUNNING\n'), result.stderr)
+
+    def test_a_marked_lock_keeps_the_worktree_of_another_issue(self):
+        self.merged_pr()
+        self.meta('acme--widget-9.json', issue=9, status='running', pr_url=None, worktree=str(self.path))
+        (self.sessions / 'acme--widget-9.lock').write_text('post-merge\n')
+        for args in (['--dry-run'], []):
+            self.assert_kept(self.post_merge(*args, code=10), 'a running session uses it')
+
+    def keepalive(self):
+        (self.tmp / 'proc').mkdir()
+        return subprocess.run(['bash', str(CHECK)], env={**self.env, 'KEEPALIVE_PROC_DIR': str(self.tmp / 'proc')},
+                              capture_output=True, text=True, timeout=30)
+
+    def lost_runs(self):
+        """Leave runs of this and of another issue as running, with free locks."""
+        self.merged_pr()
+        metas = [self.meta(status='running', worktree=str(self.path)),
+                 self.meta('acme--widget-7-second.json', status='running', worktree=str(self.path)),
+                 self.meta('acme--widget-9.json', issue=9, status='running', pr_url=None,
+                           worktree=str(self.path))]
+        for issue in (7, 9):
+            (self.sessions / f'acme--widget-{issue}.lock').touch()
+        return metas
+
+    def test_cleans_up_a_lost_run(self):
+        first, second, other = self.lost_runs()
+        untouched = other.read_text()
+        before = self.snapshot()
+        lines = self.post_merge('--dry-run')
+        self.assertEqual(self.snapshot(), before)
+        self.assertIn(f'would remove  {self.path}', lines)
+        self.assertIn('meta      acme--widget-7.json would become merged', lines)
+
+        lines = self.post_merge()
+        self.assertIn(f'removed       {self.path}', lines)
+        self.assertEqual(self.anomalies(lines), [])
+        for meta in (first, second):
+            saved = json.loads(meta.read_text())
+            self.assertEqual((saved['status'], saved['post_merge']), ('merged', True))
+        self.assertEqual(other.read_text(), untouched)
+
+    def test_keeps_the_worktree_of_a_lost_run_that_a_process_still_uses(self):
+        first = self.lost_runs()[0]
+        self.assert_kept(self.post_merge(code=10, cwd=self.path), 'a process runs there')
+        self.assertEqual(json.loads(first.read_text())['status'], 'merged')
+
+    def test_the_next_keepalive_check_says_nothing_about_the_result(self):
+        self.merged_pr()
+        self.meta()
+        (self.sessions / 'keepalive-notified.tsv').write_text(
+            f'acme--widget-7.json\tcompleted\t{PR_URL}\nbox\tidle\t\n')
+        self.post_merge()
+        result = self.keepalive()
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, '', ''))
 
     def test_marks_only_the_metas_of_this_pull_request(self):
         self.merged_pr()

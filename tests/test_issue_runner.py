@@ -292,7 +292,7 @@ class IssueRunnerTests(unittest.TestCase):
         questions = 'OPEN_QUESTIONS:\n' + '\n'.join(
             f'{n}. Question {n}?\n   Options: A) x B) y\n   Recommended: A' for n in range(1, 200))
         self.reply(result=f'Found things.\n\n{questions}')
-        self.meta.write_text(json.dumps({'worktree': str(worktree), 'branch': 'issue-7'}))
+        self.meta.write_text(json.dumps({'worktree': str(worktree), 'branch': 'issue-7', 'post_merge': True}))
         out = self.fresh(code=20).stdout
         self.assertIn('STATUS=NEEDS_INPUT', out)
         self.assertTrue(out.endswith(questions + '\n'))
@@ -300,7 +300,9 @@ class IssueRunnerTests(unittest.TestCase):
         asked = self.saved()
         self.assertEqual((asked['status'], asked['worktree']), ('needs_input', str(worktree)))
         self.assertEqual(Path(asked['questions_file']).read_text(), questions + '\n')
+        self.assertNotIn('post_merge', asked)
 
+        self.meta.write_text(json.dumps({**asked, 'post_merge': True}))
         self.reply(2)
         answers = self.path / 'answers.txt'
         answers.write_text('1: A\n2: B, but keep `x`.\n')
@@ -318,6 +320,7 @@ class IssueRunnerTests(unittest.TestCase):
         self.assertEqual((done['status'], done['session_id'], done['worktree'], done['branch']),
                          ('completed', asked['session_id'], str(worktree), 'issue-7'))
         self.assertNotIn('questions_file', done)
+        self.assertNotIn('post_merge', done)
 
     def test_refusal_retries_once_on_fable_with_the_fresh_prompt(self):
         questions = self.sessions / 'old-questions.md'

@@ -547,13 +547,15 @@ A driver bot also has these two scripts. They are for Linux only.
 
 - `keepalive-check.sh` prints one line for each issue run that changed since the
   last report, the oldest change first. With `--hold`, it waits while work runs.
-  It ends about one check after the first report line.
+  It ends about one check after the first report line. It does not report a
+  run that `post-merge.sh` marked as merged.
 - `post-merge.sh` removes the local worktree and branch of a merged pull request
   and marks its run metadata as merged. It checks the issues, changes the base
   of a stacked pull request, and tests each open pull request for conflicts.
   When the merge closes an issue that the pull request says stays open, the
   script reopens it with a comment. It retries on a Git lock, and reports a
-  lasting one as an `ANOMALY`.
+  lasting one as an `ANOMALY`. It also cleans up a lost run, which has the
+  status `running` and a free lock file.
 - With `--dry-run`, a script changes nothing.
 
 Work is alive when one of these runs:

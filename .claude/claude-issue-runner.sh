@@ -154,7 +154,7 @@ save_meta() {
     --arg repo "$REPO" --argjson issue "$ISSUE" --arg session_id "$SESSION_ID" \
     --arg status "$1" --arg note "$2" --arg model "$MODEL" --arg effort "$EFFORT" \
     --arg worktree "$WORKTREE" --arg run_log "$RUN_STEM-run.json" '
-      ($old | del(.questions_file)) + {$repo, $issue, $session_id, $status, $note, $model, $effort, $run_log,
+      ($old | del(.questions_file, .post_merge)) + {$repo, $issue, $session_id, $status, $note, $model, $effort, $run_log,
         updated_at: (now | todate)}
       + (if $worktree == "" then {} else {$worktree} end) + $extra | del(.pr_url | nulls)' > "$tmp"
   mv "$tmp" "$META_FILE"

@@ -23,6 +23,8 @@ These processes count as work:
   - claude-issue-runner.sh and merge-when-green.sh.
   - A *.sh script in the sessions folder, but not keepalive-check.sh.
 
+A run that post-merge.sh marked as merged is recorded, but not reported.
+
 Output lines:
   OWNER/REPO#N STATUS: NOTE [PR URL]
                     A run has a new status, URL, or update time.
@@ -188,14 +190,14 @@ meta_fields() {
   local fields
   # jq can print a first object and then fail on the text after it.
   fields="$(jq -r 'select(.status | type == "string" and . != "")
-    | [.status, .repo, .issue // .issue_number, .note, .pr_url, .updated_at]
+    | [.status, .repo, .issue // .issue_number, .note, .pr_url, .updated_at, .post_merge]
     | map(. // "" | tostring | gsub("[\t\r\n\u001f]+"; " ")) | join("\u001f")' "$1" 2>/dev/null)" || return 0
   printf '%s' "$fields"
 }
 
 report() {
   local -A last_status=() last_url=() last_updated=()
-  local file name fields status repo issue note url updated lock line text
+  local file name fields status repo issue note url updated post_merge lock line text
   # Scanned before the metadata is read, so a run that just ended has its final status below.
   find_work
   if [[ -z "$DRY_RUN" ]]; then
@@ -215,7 +217,8 @@ report() {
     file="$SESSIONS_DIR/$name"
     fields="$(meta_fields "$file")"
     lock="${file%.json}.lock"
-    if [[ "$fields" == running$'\037'* && -f "$lock" ]] && flock -n -s "$lock" true; then
+    # post-merge.sh writes a mark into a lock file that no runner made.
+    if [[ "$fields" == running$'\037'* && -f "$lock" && ! -s "$lock" ]] && flock -n -s "$lock" true; then
       # The runner writes its final status before it frees the lock, so read again.
       fields="$(meta_fields "$file")"
       [[ "$fields" != running$'\037'* ]] || fields="lost${fields#running}"
@@ -226,15 +229,23 @@ report() {
       WARNED["$name"]=1
       continue
     fi
-    IFS=$'\037' read -r status repo issue note url updated <<< "$fields"
+    IFS=$'\037' read -r status repo issue note url updated post_merge <<< "$fields"
     if [[ "$status" == running ]]; then
-      [[ "${last_status[$name]-}" == running ]] || record "$name" "$status" "$url" "$updated"
+      # A lost run reads as running while something else holds its lock for a moment.
+      [[ "${last_status[$name]-}" == running ||
+        ( "${last_status[$name]-}" == lost && -n "$updated" && "${last_updated[$name]-}" == "$updated" ) ]] ||
+        record "$name" "$status" "$url" "$updated"
       continue
     fi
     if [[ "${last_status[$name]-}" == "$status" && "${last_url[$name]-}" == "$url" &&
       ( -z "$updated" || -z "${last_updated[$name]-}" || "${last_updated[$name]-}" == "$updated" ) ]]; then
       # An old row has no update time, so add it to see the next change.
       [[ -z "$updated" || -n "${last_updated[$name]-}" ]] || record "$name" "$status" "$url" "$updated"
+      continue
+    fi
+    # The caller of post-merge.sh has this result already.
+    if [[ "$status" == merged && "$post_merge" == true ]]; then
+      record "$name" "$status" "$url" "$updated"
       continue
     fi
     [[ "$status" != lost ]] || note="its runner ended and left the status running"
