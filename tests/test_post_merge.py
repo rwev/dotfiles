@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import time
@@ -86,13 +87,13 @@ class PostMergeTests(unittest.TestCase):
         self.env = {
             'PATH': f'{self.tmp / "bin"}:{os.environ["PATH"]}', 'HOME': str(self.tmp), 'FAKE': str(self.fake),
             'TMPDIR': str(self.scratch), 'CLAUDE_SESSIONS_DIR': str(self.sessions),
-            'CLAUDE_WORKSPACE_DIR': str(self.work), 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1',
+            'CLAUDE_WORKSPACE_DIR': str(self.work), 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_RETRY_SECONDS': '0.05',
             **{f'GIT_{who}_{key}': value for who in ('AUTHOR', 'COMMITTER')
                for key, value in (('NAME', 'test'), ('EMAIL', 'test@example.invalid'))},
         }
         self.git('init', '-q', '--bare', '-b', self.default, str(self.origin), cwd=self.tmp)
         self.git('clone', '-q', str(self.origin), str(self.seed), cwd=self.tmp)
-        (self.seed / '.gitignore').write_text('.env\nlocal.properties\nbuild/\n.claude/worktrees/\n')
+        (self.seed / '.gitignore').write_text('.env\nlocal.properties\nbuild/\n__pycache__/\n.claude/worktrees/\n')
         (self.seed / 'app.txt').write_text('one\n')
         self.git('add', '.', cwd=self.seed)
         self.git('commit', '-qm', 'init', cwd=self.seed)
@@ -126,10 +127,10 @@ class PostMergeTests(unittest.TestCase):
     def link(self, *numbers):
         return [{'number': n, 'url': f'{REPO_URL}/issues/{n}'} for n in numbers]
 
-    def merged_pr(self, worktree=True, **fields):
+    def merged_pr(self, worktree=True, path=None, **fields):
         """Push a branch as pull request 8, squash it into the default branch, and keep it locally."""
         self.branch = 'worktree-issue-7'
-        self.path = self.base / '.claude/worktrees/issue-7'
+        self.path = path or self.base / '.claude/worktrees/issue-7'
         self.git('worktree', 'add', '-q', '--no-track', '-b', self.branch, str(self.path), f'origin/{self.default}')
         self.head = self.commit(self.path, 'feature.txt', 'work\n')
         self.git('push', '-q', 'origin', f'HEAD:{self.branch}', 'HEAD:refs/pull/8/head', cwd=self.path)
@@ -161,14 +162,14 @@ class PostMergeTests(unittest.TestCase):
         path.write_text(json.dumps({k: v for k, v in saved.items() if v is not None}))
         return path
 
-    def run_script(self, *args, code=0, script=SCRIPT, cwd=None):
+    def run_script(self, *args, code=0, script=SCRIPT, cwd=None, moved=('', '')):
         (self.fake / 'github.json').write_text(json.dumps(self.github))
         remote = self.git('for-each-ref', cwd=self.origin)
         result = subprocess.run(['bash', str(script), *args], env=self.env, cwd=cwd or self.tmp,
                                 capture_output=True, text=True, timeout=60)
         self.github = json.loads((self.fake / 'github.json').read_text())
         self.assertEqual(result.returncode, code, result.stdout + result.stderr)
-        self.assertEqual(self.git('for-each-ref', cwd=self.origin), remote)
+        self.assertEqual(self.git('for-each-ref', cwd=self.origin), remote.replace(*moved))
         for call in self.changes():
             self.assertRegex(call, r'^(issue reopen|pr edit) ')
         self.assertEqual(list(self.scratch.iterdir()), [])
@@ -593,6 +594,131 @@ class PostMergeTests(unittest.TestCase):
         self.assertIn(f'saved         {self.base / "local.properties"}', lines)
         self.assertIn(f'removed       {self.path}', lines)
         self.assertFalse(self.path.exists())
+
+    def wrap_git(self, body):
+        """Put a git before the real one. The body sees args, real, and subprocess."""
+        wrapper = self.tmp / 'bin/git'
+        wrapper.write_text('#!/usr/bin/env python3\nimport os, subprocess, sys\n'
+                           f'args, real = sys.argv[1:], {shutil.which("git")!r}\n{body}\n'
+                           'sys.exit(subprocess.run([real, *args]).returncode)\n')
+        wrapper.chmod(0o755)
+
+    def upstream(self):
+        """Give the branch the config section that a push with -u leaves."""
+        self.git('config', f'branch.{self.branch}.remote', 'origin')
+
+    def sections(self):
+        return [line for line in (self.base / '.git/config').read_text().splitlines()
+                if line.startswith('[branch "worktree-')]
+
+    def unlock_on_sleep(self, lock):
+        (self.tmp / 'bin/sleep').write_text(f'#!/bin/sh\nrm -f "{lock}"\n')
+        (self.tmp / 'bin/sleep').chmod(0o755)
+
+    def test_waits_for_a_config_lock_that_goes_away(self):
+        for number, worktree in enumerate((True, False)):
+            with self.subTest(worktree=worktree):
+                if number:
+                    self.setUp()
+                self.merged_pr(worktree=worktree)
+                self.upstream()
+                lock = self.base / '.git/config.lock'
+                lock.touch()
+                self.unlock_on_sleep(lock)
+                result = self.run_script('--repo', 'acme/widget', '--pr', '8')
+                self.assertEqual(result.stderr, '')
+                self.assertNotIn('ANOMALY', result.stdout)
+                self.assertFalse(lock.exists())
+                self.assertEqual(self.branches(), ['main'])
+                self.assertEqual(self.sections(), [])
+
+    def test_a_config_lock_that_stays_is_an_anomaly(self):
+        for number, worktree in enumerate((True, False)):
+            with self.subTest(worktree=worktree):
+                if number:
+                    self.setUp()
+                self.merged_pr(worktree=worktree)
+                self.upstream()
+                (self.base / '.git/config.lock').touch()
+                result = self.run_script('--repo', 'acme/widget', '--pr', '8', code=10)
+                self.assertEqual(result.stderr, '')
+                lines = result.stdout.splitlines()
+                [anomaly] = self.anomalies(lines)
+                self.assertRegex(anomaly, r'^ANOMALY   kept branch worktree-issue-7: '
+                                          r'error: could not lock config file \S*config')
+                if worktree:
+                    self.assertIn(f'removed       {self.path}', lines)
+                    self.assertFalse(self.path.exists())
+                self.assertEqual(self.branches(), ['main'])
+                self.assertEqual(self.sections(), ['[branch "worktree-issue-7"]'])
+                self.assertIn('issue     #7 closed', lines)
+
+    def test_waits_for_a_ref_lock_at_fetch_that_goes_away(self):
+        self.merged_pr()
+        lock = self.base / '.git/refs/remotes/origin/main.lock'
+        lock.touch()
+        self.unlock_on_sleep(lock)
+        result = self.run_script('--repo', 'acme/widget', '--pr', '8')
+        self.assertEqual(result.stderr, '')
+        self.assertNotIn('ANOMALY', result.stdout)
+        self.assertEqual(self.git('rev-parse', 'origin/main'), self.git('rev-parse', 'HEAD', cwd=self.seed))
+
+    def test_a_ref_lock_at_fetch_that_stays_is_an_anomaly(self):
+        self.merged_pr()
+        (self.base / '.git/refs/remotes/origin/main.lock').touch()
+        result = self.run_script('--repo', 'acme/widget', '--pr', '8', code=10)
+        self.assertEqual(result.stderr, '')
+        [anomaly] = self.anomalies(result.stdout.splitlines())
+        self.assertRegex(anomaly, r"^ANOMALY   cannot fetch origin: error: cannot lock ref "
+                                  r"'refs/remotes/origin/main'")
+        self.assertFalse(self.path.exists())
+
+    def test_prints_no_token_of_a_url(self):
+        self.merged_pr()
+        url = 'https://someone:SECRET@github.com/acme/widget.git'
+        self.git('config', 'remote.origin.url', url)
+        self.git('config', '--add', f'url.{self.origin}.insteadOf', url)
+        self.wrap_git(f'if "--prune" in args:\n    sys.exit("fatal: unable to access \'{url}/\'")')
+        result = self.run_script('--repo', 'acme/widget', '--pr', '8', code=10)
+        self.assertNotIn('SECRET', result.stdout + result.stderr)
+        self.assertIn("ANOMALY   cannot fetch origin: fatal: unable to access "
+                      "'https://github.com/acme/widget.git/'", result.stdout.splitlines())
+
+    def test_a_default_branch_that_moves_during_the_run_is_no_anomaly(self):
+        self.merged_pr()
+        self.open_pr(11, 'new.txt', 'x\n')
+        old = self.git('rev-parse', 'main', cwd=self.origin)
+        self.git('checkout', '-q', '-b', 'later', cwd=self.seed)
+        new = self.commit(self.seed, 'later.txt', 'x\n')
+        marker = self.tmp / 'moved'
+        self.wrap_git(f"""
+if not os.path.exists({str(marker)!r}) and ('ls-remote' in args or '--refmap=' in args):
+    code = subprocess.run([real, *args]).returncode
+    open({str(marker)!r}, 'w').close()
+    env = {{k: v for k, v in os.environ.items() if 'OBJECT_DIRECTOR' not in k}}
+    subprocess.run([real, '-C', {str(self.seed)!r}, 'push', '-q', 'origin', '{new}:refs/heads/main'],
+                   env=env, check=True)
+    sys.exit(code)""")
+        lines = self.post_merge(moved=(f'{old} commit\trefs/heads/main', f'{new} commit\trefs/heads/main'))
+        self.assertTrue(marker.exists())
+        self.assertIn('merge     #11 CLEAN', lines)
+
+    def test_cleans_up_a_worktree_outside_the_clone_with_only_build_output(self):
+        self.default = 'master'
+        self.setUp()
+        self.commit(self.seed, 'keep.py', '')
+        (self.seed / 'tests').mkdir()
+        self.commit(self.seed, 'tests/test_app.py', '')
+        self.git('push', '-q', 'origin', 'HEAD:master', cwd=self.seed)
+        self.git('pull', '-q')
+        self.merged_pr(path=self.tmp / 'worktrees/name')
+        (self.path / 'tests/__pycache__').mkdir()
+        (self.path / 'tests/__pycache__/test_app.cpython-312.pyc').write_text('x')
+        lines = self.post_merge()
+        self.assertIn(f'removed       {self.path}', lines)
+        self.assertEqual(self.anomalies(lines), [])
+        self.assertFalse(self.path.exists())
+        self.assertEqual(self.branches(), ['master'])
 
 
 if __name__ == '__main__':

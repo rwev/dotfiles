@@ -22,6 +22,11 @@ work.
    closed and no Claude session is open in it.
 3. Report what was removed. For each `kept` line, give the reason and the next
    step, such as a commit, a push, or a file to copy out.
+4. A `kept branch <name>` line means that the branch, or its `branch.<name>`
+   section in `.git/config`, is still there. Usually another session holds a
+   Git lock. Wait until that session is done. Then run `git branch -D <name>`
+   when the branch exists. When only the section is left, run
+   `git config --remove-section branch.<name>`.
 
 ## Rules
 
@@ -30,3 +35,4 @@ work.
 - Do not remove a `kept` worktree yourself, and do not use `--force`, unless the
   user names that worktree. Git deletes ignored files such as `.env` with no
   warning.
+- Remove a stale `.git/config.lock` only after the user says so.
