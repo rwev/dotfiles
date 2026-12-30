@@ -237,6 +237,8 @@ does not create duplicate Grok skill links.
 | `.copilot/agents/`                      | Native Copilot role metadata.                                  |
 | `.claude/settings.json`                 | Existing Claude runtime defaults and statusline wiring.        |
 | `.claude/claude-issue-runner.sh`        | Headless `my-pickup-ticket` runs for a driver bot.             |
+| `.claude/keepalive-check.sh`            | Reports ended issue runs and idle state to a driver bot.       |
+| `.claude/post-merge.sh`                 | Cleanup and checks after a merged pull request.                |
 | `.opencode/opencode.json`               | Existing permissions and neutral persona instruction path.     |
 | `.grok/templates/agents/`               | Native Grok specialist metadata, outside discovery.            |
 | `.grok/config.toml`                     | Grok runtime defaults and command statusline wiring.           |
@@ -522,6 +524,52 @@ keep the 30-minute setting.
 
 Run it with `--help` for each option and environment variable.
 
+### Driver scripts
+
+A driver bot also has these two scripts. They are for Linux only.
+
+```bash
+~/.claude/keepalive-check.sh [--hold] [--dry-run]
+~/.claude/post-merge.sh --repo owner/name --pr N [--dry-run]
+```
+
+- `keepalive-check.sh` prints one line for each issue run that stopped running
+  since the last report. It prints `NOTHING_RUNNING` when no runner, queue,
+  waiter, or merge watcher is alive. With `--hold`, it reports, waits until that
+  work ends or the time is over, and reports again.
+- `post-merge.sh` removes the local worktree and branch of a merged pull request
+  and marks its run metadata as merged. It checks the issues, changes the base
+  of a stacked pull request, and tests each open pull request for conflicts.
+  When the merge closes an issue that the pull request says stays open, the
+  script reopens it with a comment.
+- With `--dry-run`, a script changes nothing.
+
+| Exit | `keepalive-check.sh`                    | `post-merge.sh`                                    |
+| ---- | --------------------------------------- | -------------------------------------------------- |
+| `0`  | Nothing to report, and work still runs. | `RESULT=OK`. Nothing needs the driver.             |
+| `10` | It printed a report line.               | `RESULT=NEEDS_PARENT`. A conflict or an `ANOMALY`. |
+| `1`  | Usage or script error.                  | Usage or script error.                             |
+
+| Variable                 | Script               | Default                      | Sets                                |
+| ------------------------ | -------------------- | ---------------------------- | ----------------------------------- |
+| `CLAUDE_SESSIONS_DIR`    | Both                 | `/workspace/claude-sessions` | Run metadata and the report ledger. |
+| `CLAUDE_WORKSPACE_DIR`   | `post-merge.sh`      | `/workspace`                 | Parent of the checkouts.            |
+| `KEEPALIVE_HOLD_SECONDS` | `keepalive-check.sh` | `720`                        | Longest wait of `--hold`.           |
+| `KEEPALIVE_POLL_SECONDS` | `keepalive-check.sh` | `15`                         | Time between checks during a hold.  |
+
+Obey these rules in the driver:
+
+- `--hold` can block for 12 minutes. Set a longer time limit on the call, about
+  14 minutes.
+- Run both scripts outside the Claude sandbox. Inside it, they cannot see host
+  processes.
+- Treat each exit code other than `0` as a wake-up.
+
+`post-merge.sh` never merges, pushes, or deletes a remote branch. An Android
+main checkout often has no `local.properties`. When the script removes a
+worktree, it copies that ignored file into such a checkout. This copy never
+replaces a file.
+
 ### Local overrides and migration
 
 Generated files are installed individually. Shared skills, references, rules,
@@ -617,11 +665,13 @@ runtime files. It also checks generated profiles and skill metadata.
 `tests/test_docs.py` checks schemas and tokens under `.agents/` against
 `terms.md`. The same file checks anchors, links, and skill-agent
 duplication. `tests/test_issue_runner.py` runs the issue runner with fake
-`claude` and `gh` commands. `tests/test_worktrees.py` checks the worktree command from the
-rules and the cleanup in throwaway repos. When `grok` is on `PATH`, the suite
-checks native discovery in isolated homes outside this repository. The check
-sends no model requests. Script tests use an isolated PATH and send no network
-requests.
+`claude` and `gh` commands. `tests/test_keepalive_check.py` runs the keepalive
+check with a fake `pgrep`. `tests/test_post_merge.py` runs the post-merge script
+with a fake `gh` in throwaway repos. `tests/test_worktrees.py` checks the
+worktree command from the rules and the cleanup in throwaway repos. When `grok`
+is on `PATH`, the suite checks native discovery in isolated homes outside this
+repository. The check sends no model requests. Script tests use an isolated PATH
+and send no network requests.
 
 Check native discovery after installation:
 
@@ -688,7 +738,7 @@ dotfiles/
 ├── .zshrc              # ~/.zshrc.core; local ~/.zshrc loads it
 ├── .zsh_plugins.txt    # Antidote plugin list
 ├── .agents/            # Canonical rules, skills, persona, references, and roles
-├── .claude/            # Native settings, statusline, issue runner, and templates
+├── .claude/            # Native settings, statusline, driver scripts, and templates
 ├── .opencode/          # Native settings and metadata templates
 ├── .copilot/agents/    # Native specialist metadata
 ├── .grok/              # Native defaults, statusline, and templates
