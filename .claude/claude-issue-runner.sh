@@ -83,8 +83,8 @@ while [[ $# -gt 0 ]]; do
 done
 
 case "$OSTYPE" in
-  linux*) LOCKER=(flock) WAIT_FLAG=-w ;;
-  darwin*) LOCKER=(lockf -s) WAIT_FLAG=-t ;;
+  linux*) LOCKER=(flock) WAIT_FLAG=-w HELD_CODE=1 ;;
+  darwin*) LOCKER=(lockf -s) WAIT_FLAG=-t HELD_CODE=75 ;;
   *) die "claude-issue-runner.sh runs only on Linux and macOS, not on $OSTYPE" ;;
 esac
 command -v "${LOCKER[0]}" > /dev/null || die "claude-issue-runner.sh needs ${LOCKER[0]}, which is not on PATH"
@@ -126,9 +126,11 @@ STAMP="$(jq -nr 'now | "\(floor | strftime("%Y%m%dT%H%M%S")).\((. * 1000 | floor
 RUN_LOG="${META_FILE%.json}-$STAMP-run.json"
 
 take_lock() {
-  local fd=$((10 + ${#LOCKS[@]}))
+  local fd=$((10 + ${#LOCKS[@]})) code=0
   eval "exec $fd> \"\$1\""
-  "${LOCKER[@]}" "$WAIT_FLAG" 2 "$fd" || die "Another run holds the lock: $1"
+  "${LOCKER[@]}" "$WAIT_FLAG" 2 "$fd" || code=$?
+  (( code != HELD_CODE )) || die "Another run holds the lock: $1"
+  (( ! code )) || die "Cannot lock $1: ${LOCKER[0]} exited with $code"
   LOCKS+=("$fd")
 }
 

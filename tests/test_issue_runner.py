@@ -291,6 +291,16 @@ class IssueRunnerTests(unittest.TestCase):
         out = process.communicate(timeout=30)[0]
         self.assertEqual(process.returncode, 0, out)
 
+    def test_a_lock_failure_is_not_called_another_run(self):
+        for name in ['flock', 'lockf']:
+            (self.path / 'bin' / name).write_text('#!/bin/bash\nexit 64\n')
+            (self.path / 'bin' / name).chmod(0o755)
+        self.reply()
+        error = self.fresh(code=1).stderr
+        self.assertIn('Cannot lock', error)
+        self.assertNotIn('Another run holds the lock', error)
+        self.assertFalse((self.fake / '1.args').exists())
+
     def test_termination_stops_claude_and_updates_the_status(self):
         self.reply(script='echo $$ > "$FAKE/pid.tmp"; mv "$FAKE/pid.tmp" "$FAKE/pid"; exec sleep 30')
         process = subprocess.Popen(['bash', str(RUNNER), '--repo', 'acme/widget', '--issue', '7'],
