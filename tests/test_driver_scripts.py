@@ -12,8 +12,6 @@ BASH = shutil.which('bash')
 # The arguments are valid, so only the guard stops a run before it writes.
 SCRIPTS = {
     'claude-issue-runner.sh': ['--repo', 'acme/widget', '--issue', '7'],
-    'keepalive-check.sh': [],
-    'post-merge.sh': ['--repo', 'acme/widget', '--pr', '8'],
 }
 
 

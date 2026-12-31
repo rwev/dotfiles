@@ -333,7 +333,6 @@ finish() {
 trap cleanup EXIT
 trap 'exit 1' INT TERM HUP
 
-# A fresh run must not keep the pull request of an earlier one, which post-merge.sh would match.
 MODE=resume extra=""
 [[ -n "$RESUME_META" ]] || { MODE=fresh; extra='{"pr_url":null}'; SESSION_ID="$(new_session_id)"; }
 STARTED="$(date -u +%Y-%m-%dT%H:%M:%SZ)"

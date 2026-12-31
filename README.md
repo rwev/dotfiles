@@ -137,7 +137,7 @@ zshrc
   3 unchanged
 
 agents
-  would link    ~/.claude/keepalive-check.sh
+  would link    ~/.claude/claude-issue-runner.sh
   would update  ~/.claude/agents/_my-checker.md
   would back up ~/.claude/settings.json → ~/.claude/settings.json.bak.5
   54 unchanged
@@ -342,8 +342,6 @@ does not create duplicate Grok skill links.
 | `.copilot/agents/`                      | Native Copilot role metadata.                                  |
 | `.claude/settings.json`                 | Existing Claude runtime defaults and statusline wiring.        |
 | `.claude/claude-issue-runner.sh`        | Headless `my-pickup-ticket` runs for a driver bot.             |
-| `.claude/keepalive-check.sh`            | Reports ended issue runs and idle state to a driver bot.       |
-| `.claude/post-merge.sh`                 | Cleanup and checks after a merged pull request.                |
 | `.opencode/opencode.json`               | Existing permissions and neutral persona instruction path.     |
 | `.grok/templates/agents/`               | Native Grok specialist metadata, outside discovery.            |
 | `.grok/config.toml`                     | Grok runtime defaults and command statusline wiring.           |
@@ -637,78 +635,6 @@ keep the 30-minute setting.
 
 Run it with `--help` for each option and environment variable.
 
-### Driver scripts
-
-A driver bot also has these two scripts. They are for Linux only. On another
-system, they and the runner exit `1` and name what is missing.
-
-```bash
-~/.claude/keepalive-check.sh [--hold] [--dry-run] [--remind]
-~/.claude/post-merge.sh --repo owner/name --pr N [--dry-run]
-```
-
-- `keepalive-check.sh` prints one line for each issue run that changed since the
-  last report, the oldest change first. With `--hold`, it waits while work runs.
-  It ends about one check after the first report line. It does not report a
-  run that `post-merge.sh` marked as merged.
-- `post-merge.sh` removes the local worktree and branch of a merged pull request
-  and marks its run metadata as merged. It checks the issues, changes the base
-  of a stacked pull request, and tests each open pull request for conflicts.
-  When the merge closes an issue that the pull request says stays open, the
-  script reopens it with a comment. It retries on a Git lock, and reports a
-  lasting one as an `ANOMALY`. It also cleans up a lost run, which has the
-  status `running` and a free lock file.
-- With `--dry-run`, a script changes nothing.
-
-Work is alive when one of these runs:
-
-- A Claude Code session, however it was started. Its daemon and helper processes
-  do not count.
-- A Gradle client. An idle Gradle daemon does not count.
-- `claude-issue-runner.sh` or `merge-when-green.sh`.
-- A script in the sessions folder.
-
-The report lines of `keepalive-check.sh`:
-
-- A changed run, with its URL once.
-- `<repo>#<N> lost: ...` when a runner was killed and the status is still
-  `running`.
-- `NOTHING_RUNNING` once for each change to idle, next to any other line.
-  `--remind` prints it again.
-- `WORK_RUNNING` is the last line when a `--hold` run ends early and work still
-  runs. Then nothing keeps the box awake. Handle the report, then run `--hold`
-  again.
-
-The ledger is `keepalive-notified.tsv` in the sessions folder. Its columns are
-`name`, `status`, `url`, `updated_at`, and `reported_at`. Rows with the name
-`box` hold `idle` or `active`. Old rows with three columns stay valid. Only
-`keepalive-check.sh` writes the file.
-
-| Exit | `keepalive-check.sh`                    | `post-merge.sh`                                    |
-| ---- | --------------------------------------- | -------------------------------------------------- |
-| `0`  | Nothing new. Work can run or not.       | `RESULT=OK`. Nothing needs the driver.             |
-| `10` | It printed a report line.               | `RESULT=NEEDS_PARENT`. A conflict or an `ANOMALY`. |
-| `1`  | Usage or script error.                  | Usage or script error.                             |
-
-| Variable                 | Script               | Default                      | Sets                                |
-| ------------------------ | -------------------- | ---------------------------- | ----------------------------------- |
-| `CLAUDE_SESSIONS_DIR`    | Both                 | `/workspace/claude-sessions` | Run metadata and the report ledger. |
-| `CLAUDE_WORKSPACE_DIR`   | `post-merge.sh`      | `/workspace`                 | Parent of the checkouts.            |
-| `KEEPALIVE_HOLD_SECONDS` | `keepalive-check.sh` | `720`                        | Longest wait of `--hold`.           |
-| `KEEPALIVE_POLL_SECONDS` | `keepalive-check.sh` | `15`                         | Time between checks during a hold.  |
-| `GIT_RETRY_SECONDS`      | `post-merge.sh`      | `1`                          | Wait between tries on a Git lock.   |
-
-Obey these rules in the driver:
-
-- Start each Claude job with the runner, with an issue.
-- `--hold` can block for 12 minutes. Set a longer time limit on the call, about
-  14 minutes.
-- Run both scripts outside the Claude sandbox. Inside it, they cannot see host
-  processes.
-- Treat each exit code other than `0` as a wake-up.
-
-`post-merge.sh` never merges, pushes, or deletes a remote branch.
-
 ### Local overrides and migration
 
 Generated files are installed individually. Shared skills, references, rules,
@@ -825,9 +751,7 @@ runtime files. It also checks generated profiles and skill metadata.
 `tests/test_docs.py` checks schemas and tokens under `.agents/` against
 `terms.md`. The same file checks anchors, links, and skill-agent
 duplication. `tests/test_issue_runner.py` runs the issue runner with fake
-`claude` and `gh` commands. `tests/test_keepalive_check.py` runs the keepalive
-check with a fake process folder. `tests/test_post_merge.py` runs the post-merge script
-with a fake `gh` in throwaway repos. `tests/test_worktrees.py` checks the
+`claude` and `gh` commands. `tests/test_worktrees.py` checks the
 worktree command from the rules and the cleanup in throwaway repos. When `grok`
 is on `PATH`, the suite checks native discovery in isolated homes outside this
 repository. The check sends no model requests. Script tests use an isolated PATH
@@ -898,7 +822,7 @@ dotfiles/
 ├── .zshrc              # ~/.zshrc.core; local ~/.zshrc loads it
 ├── .zsh_plugins.txt    # Antidote plugin list
 ├── .agents/            # Canonical rules, skills, persona, references, and roles
-├── .claude/            # Native settings, statusline, driver scripts, and templates
+├── .claude/            # Native settings, statusline, issue runner, and templates
 ├── .opencode/          # Native settings and metadata templates
 ├── .copilot/agents/    # Native specialist metadata
 ├── .grok/              # Native defaults, statusline, and templates
