@@ -31,8 +31,9 @@ subagent:
    no test reads those docs.
 3. Commit with [my-commit](~/.agents/skills/my-commit/SKILL.md), then run
    [my-pr](~/.agents/skills/my-pr/SKILL.md).
-4. Say "Small change: no independent review" in the final report and the pull
-   request body. Handle open defects per
+4. Say "Small change: no independent review" in the final report. The
+   [review line](~/.agents/skills/my-pr/SKILL.md#review-line) of the pull request
+   body covers this. Handle open defects per
    [Report back](~/.agents/skills/my-build/SKILL.md#report-back).
 
 Leave this path when a line stops holding, or when the check or the full
