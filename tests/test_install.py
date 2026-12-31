@@ -13,7 +13,7 @@ try:
 except ImportError:  # Apple's python3 is 3.9, and its pip carries the same parser.
     from pip._vendor import tomli as tomllib
 
-ROOT =Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[1]
 ASK_COMMANDS = [
     'git push *--force*', 'git push -f', 'git push -f *', 'git push * -f',
     'git push * -f *', 'git reset --hard', 'git reset --hard *',
