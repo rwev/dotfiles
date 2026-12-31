@@ -159,7 +159,7 @@ toml_config_has_key() {
 toml_insert_default() {
   DOTFILES_TOML_DEFAULT="$3" awk -v section="$2" '
     BEGIN { line = ENVIRON["DOTFILES_TOML_DEFAULT"] }
-    /^[[:space:]]*\[[^]]+\][[:space:]]*(#.*)?$/ {
+    /^[[:space:]]*\[\[?[^]]+\]\]?[[:space:]]*(#.*)?$/ {
       table = $0
       sub(/^[[:space:]]*\[/, "", table)
       sub(/\].*$/, "", table)
@@ -183,11 +183,34 @@ toml_insert_default() {
 # The bare-table helpers cannot safely merge alternate TOML forms.
 grok_config_can_add_defaults() {
   awk '
+    function redefines_key(name,    path) {
+      for (path in keys) {
+        if (name == path || index(name, path ".") == 1) return 1
+      }
+      return 0
+    }
     FNR == NR {
       if ($0 ~ /^\[[a-z_][a-z_0-9.]*\]$/) {
         table = substr($0, 2, length($0) - 2)
         defaults[table] = 1
+      } else if ($0 ~ /^[a-z_][a-z_0-9]*[[:space:]]*=/) {
+        key = $0
+        sub(/[[:space:]]*=.*/, "", key)
+        keys[table == "" ? key : table "." key] = 1
       }
+      next
+    }
+    /^[[:space:]]*\[\[[a-z_][a-z_0-9]*(\.[a-z_][a-z_0-9]*)*\]\][[:space:]]*(#.*)?$/ {
+      name = $0
+      sub(/^[[:space:]]*\[\[/, "", name)
+      sub(/\].*$/, "", name)
+      for (table in defaults) {
+        if (table == name || index(table, name ".") == 1) unsafe = 1
+      }
+      # A bare literal here can be an element of a multiline array, not a header.
+      if (redefines_key(name) || name ~ /^(true|false|inf|nan)$/) unsafe = 1
+      # The bracket keeps the keys of an array entry from matching a default table.
+      section = "[" name
       next
     }
     /^[[:space:]]*\[/ {
@@ -195,6 +218,7 @@ grok_config_can_add_defaults() {
       section = $0
       sub(/^[[:space:]]*\[/, "", section)
       sub(/\].*$/, "", section)
+      if (redefines_key(section)) unsafe = 1
       next
     }
     /"""|\047\047\047/ { unsafe = 1 }
