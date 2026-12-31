@@ -497,7 +497,7 @@ Claude with `--dangerously-skip-permissions`.
 
 | Exit | Meaning                                                                                     |
 | ---- | ------------------------------------------------------------------------------------------- |
-| `0`  | Done. An open pull request is found, or the ticket needed none. Then there is no `PR_URL`.  |
+| `0`  | Done. A pull request is open or merged during the run, or none was needed (no `PR_URL`).    |
 | `20` | Claude has questions, or stopped early with no open pull request.                           |
 | `42` | Usage limit. Resume after the reset time in the output.                                     |
 | `1`  | Error, or the run was interrupted.                                                          |
@@ -509,10 +509,22 @@ research and the plan stay in context.
 
 To find the pull request, the runner tries these in order:
 
-1. The open pull request of the worktree's branch. A stacked one counts.
-2. An open pull request that GitHub links to the issue.
-3. A pull request URL in Claude's final message. It must be open, and its body
-   must close the issue or say that it is part of it.
+1. The pull request of the worktree's branch. A stacked one counts.
+2. A pull request that GitHub links to the issue.
+3. A pull request URL in Claude's final message. Its body must close the issue
+   or say that it is part of it.
+
+The pull request must be open, or merged during the run. In each step, an open
+one wins over a merged one.
+
+A fresh run removes the pull request URL of an earlier run from the metadata.
+
+Each job needs an issue. For a job without a ticket, create one first with
+`gh issue create` and put the job in it. Claude posts its result as a comment
+and ends with `NO_PULL_REQUEST:`. The runner then exits `0` with no `PR_URL`.
+
+The runner clones the repo when the checkout is missing. It stops with exit `1`
+when the folder is not a clone of the repo.
 
 The runner waits for background subagents with no time limit. To set one, set
 `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` in milliseconds. Other `claude -p` runs
@@ -525,24 +537,50 @@ Run it with `--help` for each option and environment variable.
 A driver bot also has these two scripts. They are for Linux only.
 
 ```bash
-~/.claude/keepalive-check.sh [--hold] [--dry-run]
+~/.claude/keepalive-check.sh [--hold] [--dry-run] [--remind]
 ~/.claude/post-merge.sh --repo owner/name --pr N [--dry-run]
 ```
 
-- `keepalive-check.sh` prints one line for each issue run that stopped running
-  since the last report. It prints `NOTHING_RUNNING` when no runner, queue,
-  waiter, or merge watcher is alive. With `--hold`, it reports, waits until that
-  work ends or the time is over, and reports again.
+- `keepalive-check.sh` prints one line for each issue run that changed since the
+  last report, the oldest change first. With `--hold`, it waits while work runs.
+  It ends about one check after the first report line. It does not report a
+  run that `post-merge.sh` marked as merged.
 - `post-merge.sh` removes the local worktree and branch of a merged pull request
   and marks its run metadata as merged. It checks the issues, changes the base
   of a stacked pull request, and tests each open pull request for conflicts.
   When the merge closes an issue that the pull request says stays open, the
-  script reopens it with a comment.
+  script reopens it with a comment. It retries on a Git lock, and reports a
+  lasting one as an `ANOMALY`. It also cleans up a lost run, which has the
+  status `running` and a free lock file.
 - With `--dry-run`, a script changes nothing.
+
+Work is alive when one of these runs:
+
+- A Claude Code session, however it was started. Its daemon and helper processes
+  do not count.
+- A Gradle client. An idle Gradle daemon does not count.
+- `claude-issue-runner.sh` or `merge-when-green.sh`.
+- A script in the sessions folder.
+
+The report lines of `keepalive-check.sh`:
+
+- A changed run, with its URL once.
+- `<repo>#<N> lost: ...` when a runner was killed and the status is still
+  `running`.
+- `NOTHING_RUNNING` once for each change to idle, next to any other line.
+  `--remind` prints it again.
+- `WORK_RUNNING` is the last line when a `--hold` run ends early and work still
+  runs. Then nothing keeps the box awake. Handle the report, then run `--hold`
+  again.
+
+The ledger is `keepalive-notified.tsv` in the sessions folder. Its columns are
+`name`, `status`, `url`, `updated_at`, and `reported_at`. Rows with the name
+`box` hold `idle` or `active`. Old rows with three columns stay valid. Only
+`keepalive-check.sh` writes the file.
 
 | Exit | `keepalive-check.sh`                    | `post-merge.sh`                                    |
 | ---- | --------------------------------------- | -------------------------------------------------- |
-| `0`  | Nothing to report, and work still runs. | `RESULT=OK`. Nothing needs the driver.             |
+| `0`  | Nothing new. Work can run or not.       | `RESULT=OK`. Nothing needs the driver.             |
 | `10` | It printed a report line.               | `RESULT=NEEDS_PARENT`. A conflict or an `ANOMALY`. |
 | `1`  | Usage or script error.                  | Usage or script error.                             |
 
@@ -552,9 +590,11 @@ A driver bot also has these two scripts. They are for Linux only.
 | `CLAUDE_WORKSPACE_DIR`   | `post-merge.sh`      | `/workspace`                 | Parent of the checkouts.            |
 | `KEEPALIVE_HOLD_SECONDS` | `keepalive-check.sh` | `720`                        | Longest wait of `--hold`.           |
 | `KEEPALIVE_POLL_SECONDS` | `keepalive-check.sh` | `15`                         | Time between checks during a hold.  |
+| `GIT_RETRY_SECONDS`      | `post-merge.sh`      | `1`                          | Wait between tries on a Git lock.   |
 
 Obey these rules in the driver:
 
+- Start each Claude job with the runner, with an issue.
 - `--hold` can block for 12 minutes. Set a longer time limit on the call, about
   14 minutes.
 - Run both scripts outside the Claude sandbox. Inside it, they cannot see host
@@ -659,7 +699,7 @@ runtime files. It also checks generated profiles and skill metadata.
 `terms.md`. The same file checks anchors, links, and skill-agent
 duplication. `tests/test_issue_runner.py` runs the issue runner with fake
 `claude` and `gh` commands. `tests/test_keepalive_check.py` runs the keepalive
-check with a fake `pgrep`. `tests/test_post_merge.py` runs the post-merge script
+check with a fake process folder. `tests/test_post_merge.py` runs the post-merge script
 with a fake `gh` in throwaway repos. `tests/test_worktrees.py` checks the
 worktree command from the rules and the cleanup in throwaway repos. When `grok`
 is on `PATH`, the suite checks native discovery in isolated homes outside this

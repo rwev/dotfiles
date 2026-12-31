@@ -3,6 +3,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -13,6 +14,9 @@ ROOT = Path(__file__).resolve().parents[1]
 RUNNER = ROOT / '.claude/claude-issue-runner.sh'
 URL = 'https://github.com/acme/widget/issues/7'
 PR = 'https://github.com/acme/widget/pull/8'
+REPO_URL = 'https://github.com/acme/widget.git'
+BEFORE, AFTER = '2000-01-01T00:00:00Z', '2999-01-01T00:00:00Z'
+UNLINKED = '{"closedByPullRequestsReferences":[]}'
 
 # Each call takes the next numbered reply and records its arguments, folder, and prompt.
 FAKE_CLAUDE = r'''#!/bin/bash
@@ -32,10 +36,22 @@ FAKE_GH = r'''#!/bin/bash
 case "$1 $2" in
   'issue view') printf '%s' "$FAKE_LINKED" | jq -r "${@: -1}" ;;
   'pr view')
-    if [[ "$*" == *state,body* ]]; then jq --arg url "$3" '.[$url]' <<< "$FAKE_PRS"
-    else printf '{"state":"%s"}' "$FAKE_PR_STATE" | jq -r "${@: -1}"; fi ;;
-  'pr list') jq --arg head "$6" '.[$head] // []' <<< "$FAKE_BRANCHES" | jq -r "${@: -1}" ;;
-  'repo clone') git clone -q "$FAKE/../origin.git" "$4" ;;
+    if [[ "$*" == *body* ]]; then jq --arg url "$3" '.[$url]' <<< "$FAKE_PRS"
+    else
+      [[ ! -f "$FAKE/merged-at" ]] || FAKE_PR_MERGED_AT="$(cat "$FAKE/merged-at")"
+      printf '{"state":"%s","mergedAt":"%s"}' "$FAKE_PR_STATE" "$FAKE_PR_MERGED_AT"
+    fi ;;
+  'pr list')
+    state=open
+    [[ "$*" != *'--state all'* ]] || state=all
+    jq --arg head "$6" --arg state "$state" \
+      '.[$head] // [] | map(select($state == "all" or .state == "OPEN"))' <<< "$FAKE_BRANCHES" ;;
+  'repo clone')
+    ls -l "/proc/$$/fd" >> "$FAKE/clone.fds"
+    [[ ! -f "$FAKE/slow-clone" ]] || sleep 1
+    git clone -q "$FAKE/../origin.git" "$4" || exit 1
+    git -C "$4" config remote.origin.url "https://github.com/$3.git"
+    git -C "$4" config "url.$FAKE/../origin.git.insteadOf" "https://github.com/$3.git" ;;
   *) exit 9 ;;
 esac
 '''
@@ -59,7 +75,8 @@ class IssueRunnerTests(unittest.TestCase):
             'PATH': f"{self.path / 'bin'}:{os.environ['PATH']}", 'HOME': str(self.path),
             'CLAUDE_BIN': str(self.path / 'bin/claude'), 'CLAUDE_SESSIONS_DIR': str(self.sessions),
             'CLAUDE_WORKSPACE_DIR': str(self.path / 'work'), 'FAKE': str(self.fake),
-            'FAKE_PR_STATE': 'OPEN', 'FAKE_BRANCHES': '{}',
+            'FAKE_PR_STATE': 'OPEN', 'FAKE_PR_MERGED_AT': BEFORE, 'FAKE_BRANCHES': '{}',
+            'GIT_RETRY_SECONDS': '0',
             'FAKE_PRS': json.dumps({PR: {'state': 'OPEN', 'body': 'Unrelated, see #7.'}}),
             'FAKE_LINKED': json.dumps({'closedByPullRequestsReferences': [{'number': 8, 'url': PR}]}),
             'GIT_AUTHOR_NAME': 't', 'GIT_AUTHOR_EMAIL': 't@example.com',
@@ -69,6 +86,8 @@ class IssueRunnerTests(unittest.TestCase):
         self.git('-C', 'seed', 'commit', '-q', '--allow-empty', '-m', 'one')
         self.git('clone', '-q', '--bare', 'seed', 'origin.git')
         self.git('clone', '-q', 'origin.git', str(self.base))
+        self.git('-C', str(self.base), 'config', 'remote.origin.url', REPO_URL)
+        self.git('-C', str(self.base), 'config', f"url.{self.path / 'origin.git'}.insteadOf", REPO_URL)
         self.meta = self.sessions / 'acme--widget-7.json'
 
     def git(self, *args):
@@ -104,6 +123,22 @@ class IssueRunnerTests(unittest.TestCase):
         worktree = self.path / 'widget-7'
         self.git('-C', str(self.base), 'worktree', 'add', '-q', str(worktree))
         return worktree
+
+    def push(self):
+        self.git('-C', 'seed', 'commit', '-q', '--allow-empty', '-m', 'more')
+        self.git('-C', 'seed', 'push', '-q', str(self.path / 'origin.git'), 'main')
+        return self.git('-C', 'seed', 'rev-parse', 'HEAD')
+
+    def head(self):
+        return self.git('-C', str(self.base), 'rev-parse', 'HEAD')
+
+    def start(self, issue='7', runner=RUNNER):
+        process = subprocess.Popen(
+            ['bash', str(runner), '--repo', 'acme/widget', '--issue', issue], env=self.env,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        self.addCleanup(process.stdout.close)
+        self.addCleanup(process.kill)
+        return process
 
     def test_open_linked_pull_request_is_done(self):
         self.reply(result='Route: my-build')
@@ -157,8 +192,8 @@ class IssueRunnerTests(unittest.TestCase):
         worktree = self.add_worktree()
         self.env['FAKE_LINKED'] = '{"closedByPullRequestsReferences":[]}'
         self.env['FAKE_BRANCHES'] = json.dumps({'widget-7': [
-            {'url': 'https://github.com/acme/widget/pull/5', 'isCrossRepository': True},
-            {'url': PR, 'isCrossRepository': False}]})
+            {'url': 'https://github.com/acme/widget/pull/5', 'isCrossRepository': True, 'state': 'OPEN'},
+            {'url': PR, 'isCrossRepository': False, 'state': 'OPEN'}]})
         self.meta.write_text(json.dumps({'session_id': 'old', 'repo': 'acme/widget', 'issue': 7,
                                          'worktree': str(worktree)}))
         self.reply(result=f'Stacked on {parent}.')
@@ -178,7 +213,7 @@ class IssueRunnerTests(unittest.TestCase):
             with self.subTest(body=body, state=state):
                 self.env['FAKE_PRS'] = json.dumps({
                     parent: {'state': 'OPEN', 'body': 'Closes #3. #7 follows.'},
-                    PR: {'state': state, 'body': body}})
+                    PR: {'state': state, 'body': body, 'mergedAt': BEFORE}})
                 self.reply(number, result=f'Opened [the PR]({PR}), stacked on {parent}.')
                 out = self.fresh(code=0 if found else 20).stdout
                 self.assertEqual(f'PR_URL={PR}' in out, found)
@@ -257,7 +292,7 @@ class IssueRunnerTests(unittest.TestCase):
         questions = 'OPEN_QUESTIONS:\n' + '\n'.join(
             f'{n}. Question {n}?\n   Options: A) x B) y\n   Recommended: A' for n in range(1, 200))
         self.reply(result=f'Found things.\n\n{questions}')
-        self.meta.write_text(json.dumps({'worktree': str(worktree), 'branch': 'issue-7'}))
+        self.meta.write_text(json.dumps({'worktree': str(worktree), 'branch': 'issue-7', 'post_merge': True}))
         out = self.fresh(code=20).stdout
         self.assertIn('STATUS=NEEDS_INPUT', out)
         self.assertTrue(out.endswith(questions + '\n'))
@@ -265,7 +300,9 @@ class IssueRunnerTests(unittest.TestCase):
         asked = self.saved()
         self.assertEqual((asked['status'], asked['worktree']), ('needs_input', str(worktree)))
         self.assertEqual(Path(asked['questions_file']).read_text(), questions + '\n')
+        self.assertNotIn('post_merge', asked)
 
+        self.meta.write_text(json.dumps({**asked, 'post_merge': True}))
         self.reply(2)
         answers = self.path / 'answers.txt'
         answers.write_text('1: A\n2: B, but keep `x`.\n')
@@ -283,6 +320,7 @@ class IssueRunnerTests(unittest.TestCase):
         self.assertEqual((done['status'], done['session_id'], done['worktree'], done['branch']),
                          ('completed', asked['session_id'], str(worktree), 'issue-7'))
         self.assertNotIn('questions_file', done)
+        self.assertNotIn('post_merge', done)
 
     def test_refusal_retries_once_on_fable_with_the_fresh_prompt(self):
         questions = self.sessions / 'old-questions.md'
@@ -371,33 +409,186 @@ class IssueRunnerTests(unittest.TestCase):
             os.kill(int((self.fake / 'pid').read_text()), 0)
 
     def test_checkout_fast_forwards_only_when_clean_on_the_default_branch(self):
-        def push():
-            self.git('-C', 'seed', 'commit', '-q', '--allow-empty', '-m', 'more')
-            self.git('-C', 'seed', 'push', '-q', str(self.path / 'origin.git'), 'main')
-            return self.git('-C', 'seed', 'rev-parse', 'HEAD')
-
-        def head():
-            return self.git('-C', str(self.base), 'rev-parse', 'HEAD')
-
         for number in range(1, 4):
             self.reply(number)
-        tip = push()
+        tip = self.push()
         self.fresh()
-        self.assertEqual(head(), tip)
-        push()
+        self.assertEqual(self.head(), tip)
+        self.push()
         (self.base / 'dirty').touch()
         self.fresh()
-        self.assertEqual(head(), tip)
+        self.assertEqual(self.head(), tip)
         (self.base / 'dirty').unlink()
         self.git('-C', str(self.base), 'switch', '-q', '-c', 'topic')
         self.fresh()
-        self.assertEqual(head(), tip)
+        self.assertEqual(self.head(), tip)
 
     def test_missing_checkout_is_cloned(self):
         self.base.rename(self.path / 'moved')
         self.reply()
         self.fresh()
         self.assertEqual(self.call(1, 'cwd').strip(), str(self.base))
+
+    def test_a_fresh_run_drops_the_pull_request_of_an_earlier_run(self):
+        worktree = self.add_worktree()
+        old = {'session_id': 'old', 'repo': 'acme/widget', 'issue': 7, 'pr_url': PR,
+               'worktree': str(worktree)}
+        seen = f'cp "{self.meta}" "$FAKE/during"'
+        self.meta.write_text(json.dumps(old))
+        self.reply(1, exit_code=3, script=seen)
+        self.fresh(code=1)
+        during = json.loads((self.fake / 'during').read_text())
+        self.assertEqual((during.get('pr_url'), during['worktree']), (None, str(worktree)))
+        self.assertNotIn('pr_url', self.saved())
+
+        self.meta.write_text(json.dumps(old))
+        self.reply(2, exit_code=3, script=seen)
+        self.resume(code=1)
+        self.assertEqual(json.loads((self.fake / 'during').read_text())['pr_url'], PR)
+        self.assertEqual(self.saved()['pr_url'], PR)
+
+        self.env['FAKE_LINKED'] = UNLINKED
+        self.reply(3)
+        self.resume(code=20)
+        self.assertNotIn('pr_url', self.saved())
+
+    def test_a_linked_pull_request_merged_during_the_run_is_done(self):
+        self.env['FAKE_PR_STATE'] = 'MERGED'
+        self.reply(script='date -u +%Y-%m-%dT%H:%M:%SZ > "$FAKE/merged-at"; sleep 1.1')
+        self.assertIn(f'PR_URL={PR}', self.fresh().stdout)
+        self.assertEqual(self.saved()['note'], f'PR: {PR}')
+
+    def test_a_merge_while_the_checkout_is_prepared_counts(self):
+        self.env['FAKE_PR_STATE'] = 'MERGED'
+        (self.path / 'bin/git').write_text(f'''#!/bin/bash
+if [[ " $* " == *" fetch "* ]]; then
+  now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  echo "$now" > "$FAKE/merged-at"
+  while [[ "$(date -u +%Y-%m-%dT%H:%M:%SZ)" == "$now" ]]; do sleep 0.05; done
+fi
+exec {shutil.which('git')} "$@"
+''')
+        (self.path / 'bin/git').chmod(0o755)
+        self.reply()
+        self.assertIn(f'PR_URL={PR}', self.fresh().stdout)
+
+    def test_a_branch_pull_request_merged_during_the_run_is_done(self):
+        worktree = self.add_worktree()
+        self.env['FAKE_LINKED'] = UNLINKED
+        other = 'https://github.com/acme/widget/pull/9'
+        merged = {'url': PR, 'isCrossRepository': False, 'state': 'MERGED', 'mergedAt': AFTER}
+        cases = [([merged], PR),
+                 ([merged, {'url': other, 'isCrossRepository': False, 'state': 'OPEN'}], other),
+                 ([{**merged, 'mergedAt': BEFORE}], None),
+                 ([{**merged, 'state': 'CLOSED', 'mergedAt': None}], None),
+                 ([{**merged, 'isCrossRepository': True}], None)]
+        for number, (pulls, found) in enumerate(cases, 1):
+            with self.subTest(pulls=pulls):
+                self.env['FAKE_BRANCHES'] = json.dumps({'widget-7': pulls})
+                self.meta.write_text(json.dumps({'session_id': 'old', 'repo': 'acme/widget',
+                                                 'issue': 7, 'worktree': str(worktree)}))
+                self.reply(number)
+                out = self.resume(code=0 if found else 20).stdout
+                self.assertEqual(self.saved().get('pr_url'), found, out)
+
+    def test_an_open_linked_pull_request_wins_over_a_merged_one(self):
+        merged = 'https://github.com/acme/widget/pull/6'
+        self.env['FAKE_LINKED'] = json.dumps({'closedByPullRequestsReferences': [
+            {'url': merged}, {'url': PR}]})
+        (self.path / 'bin/gh').write_text(FAKE_GH.replace('  \'pr view\')\n', f'''  'pr view')
+    [[ "$3" != {merged} ]] || {{ echo '{{"state":"MERGED","mergedAt":"{AFTER}"}}'; exit; }}
+'''))
+        self.reply()
+        self.assertIn(f'PR_URL={PR}', self.fresh().stdout)
+
+    def test_a_reported_pull_request_merged_during_the_run_is_done(self):
+        self.env['FAKE_LINKED'] = UNLINKED
+        other = 'https://github.com/acme/widget/pull/9'
+        merged = {'state': 'MERGED', 'body': 'Closes #7.', 'mergedAt': AFTER}
+        cases = [({PR: merged}, PR),
+                 ({PR: merged, other: {'state': 'OPEN', 'body': 'Closes #7.'}}, other),
+                 ({PR: {**merged, 'body': 'Unrelated.'}}, None)]
+        for number, (pulls, found) in enumerate(cases, 1):
+            with self.subTest(pulls=pulls):
+                self.env['FAKE_PRS'] = json.dumps(pulls)
+                self.reply(number, result=' '.join(['Opened', *pulls]))
+                out = self.fresh(code=0 if found else 20).stdout
+                self.assertEqual(self.saved().get('pr_url'), found, out)
+
+    def test_a_fetch_retries_on_a_lock(self):
+        (self.path / 'bin/git').write_text(f'''#!/bin/bash
+if [[ " $* " == *" fetch "* && -f "$FAKE/locked" ]]; then
+  rm "$FAKE/locked"; echo "error: cannot lock ref 'x'" >&2; exit 1
+fi
+exec {shutil.which('git')} "$@"
+''')
+        (self.path / 'bin/git').chmod(0o755)
+        (self.fake / 'locked').touch()
+        link = self.path / 'runner-link'
+        link.symlink_to(RUNNER)
+        tip = self.push()
+        self.reply()
+        out = self.start(runner=link).communicate(timeout=30)[0]
+        self.assertNotIn('Warning', out)
+        self.assertEqual(self.head(), tip)
+
+    def test_a_lasting_fetch_failure_is_a_warning_with_the_error(self):
+        self.push()
+        (self.base / '.git/refs/remotes/origin/main.lock').touch()
+        self.reply()
+        self.assertRegex(self.fresh().stderr,
+                         r'Warning: cannot fetch acme/widget: error: cannot lock ref')
+
+    def test_a_folder_that_is_not_a_clone_of_the_repo_stops_the_run(self):
+        def check():
+            result = self.fresh(code=1)
+            self.assertIn(f'{self.base} is not a clone of acme/widget', result.stdout + result.stderr)
+            self.assertEqual(self.saved()['status'], 'error')
+            self.assertFalse((self.fake / '1.args').exists())
+
+        self.reply()
+        self.git('-C', str(self.base), 'config', 'remote.origin.url', 'https://github.com/other/widget.git')
+        check()
+        shutil.rmtree(self.base)
+        self.base.mkdir()
+        check()
+
+    def test_two_first_runs_clone_once(self):
+        shutil.rmtree(self.base)
+        (self.fake / 'slow-clone').touch()
+        for number in [1, 2]:
+            self.reply(number, script='ls -l "/proc/$$/fd" >> "$FAKE/claude.fds"')
+        processes = [self.start('7'), self.start('9')]
+        for process in processes:
+            out = process.communicate(timeout=30)[0]
+            self.assertEqual(process.returncode, 0, out)
+        clone_fds = (self.fake / 'clone.fds').read_text()
+        self.assertEqual(clone_fds.count('total '), 1)
+        self.assertNotIn('.lock', clone_fds)
+        self.assertNotIn('.lock', (self.fake / 'claude.fds').read_text())
+
+    def test_a_short_shared_lock_does_not_fail_a_run(self):
+        self.reply()
+        with open(self.sessions / 'acme--widget-7.lock', 'w') as lock:
+            fcntl.flock(lock, fcntl.LOCK_SH)
+            process = self.start()
+            time.sleep(0.5)
+        out = process.communicate(timeout=30)[0]
+        self.assertEqual(process.returncode, 0, out)
+
+    def test_a_failed_last_write_saves_interrupted(self):
+        (self.path / 'bin/mv').write_text(f'''#!/bin/bash
+[[ ! -f "$FAKE/mv-fails" ]] || {{ rm "$FAKE/mv-fails"; exit 1; }}
+exec {shutil.which('mv')} "$@"
+''')
+        (self.path / 'bin/mv').chmod(0o755)
+        self.reply(script='touch "$FAKE/mv-fails"')
+        self.fresh(code=1)
+        self.assertEqual(self.saved()['status'], 'interrupted')
+
+    def test_a_run_without_an_issue_asks_for_one(self):
+        self.assertIn('Give --issue. For a job without a ticket, create an issue first with gh issue create.',
+                      self.run_runner('--repo', 'acme/widget', code=1).stderr)
 
     def test_invalid_usage_fails_before_claude(self):
         bad = self.sessions / 'bad.json'

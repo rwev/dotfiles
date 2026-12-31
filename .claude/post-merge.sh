@@ -4,7 +4,9 @@ set -euo pipefail
 
 WORKSPACE_DIR="${CLAUDE_WORKSPACE_DIR:-/workspace}"
 SESSIONS_DIR="${CLAUDE_SESSIONS_DIR:-/workspace/claude-sessions}"
-CLEAN="$(dirname "$(realpath "$0")")/../.agents/skills/my-worktrees/clean.sh"
+SKILL_DIR="$(dirname "$(realpath "$0")")/../.agents/skills/my-worktrees"
+CLEAN="$SKILL_DIR/clean.sh"
+. "$SKILL_DIR/git-lib.sh"
 
 usage() {
   cat <<'USAGE'
@@ -15,6 +17,9 @@ Run it after pull request N is merged. It removes the local worktree and branch
 of the pull request, marks its session metadata as merged, checks its issues,
 changes the base of a stacked pull request, and tests each open pull request for
 conflicts. It never merges, pushes, or deletes a remote branch.
+It also cleans up a lost run: the status is running, and its lock file is free.
+When another process holds a Git lock, the fetch and the removal wait for it,
+up to about one minute.
 
 Options:
   --dry-run   Change nothing, and print what a real run would do.
@@ -27,6 +32,7 @@ Exit codes:
 Environment:
   CLAUDE_SESSIONS_DIR    Metadata (default: /workspace/claude-sessions).
   CLAUDE_WORKSPACE_DIR   Parent of the checkouts (default: /workspace).
+  GIT_RETRY_SECONDS      Wait between two tries on a Git lock (default: 1).
 USAGE
 }
 
@@ -87,13 +93,7 @@ if $DRY_RUN; then export GIT_OPTIONAL_LOCKS=0; fi
 BASE_DIR="$WORKSPACE_DIR/${REPO#*/}"
 [[ -e "$BASE_DIR/.git" ]] || die "No clone at $BASE_DIR"
 BASE_DIR="$(git -C "$BASE_DIR" rev-parse --show-toplevel)"
-# The URL can hold a token, so no message prints it.
-url="$(git -C "$BASE_DIR" config remote.origin.url)" || url=""
-url="${url,,}"
-url="${url%/}"
-url="${url%.git}"
-[[ "$url" =~ ^(https://([^/@]*@)?github\.com/|git@github\.com:|ssh://git@github\.com/)(.+)$ &&
-  "${BASH_REMATCH[3]}" == "${REPO,,}" ]] || die "$BASE_DIR is not a clone of $REPO"
+is_clone_of "$BASE_DIR" "$REPO" || die "$BASE_DIR is not a clone of $REPO"
 
 pr="$(gh pr view "$PR" -R "$REPO" --json state,mergedAt,url,body,headRefName,headRefOid,baseRefName,isCrossRepository,closingIssuesReferences)" ||
   die "Cannot read pull request #$PR with gh"
@@ -124,7 +124,7 @@ OPEN=()
 [[ -z "$open" ]] || mapfile -t OPEN <<< "$open"
 
 if ! $DRY_RUN; then
-  git -C "$BASE_DIR" fetch --quiet --prune origin || anomaly "cannot fetch origin"
+  git_retry -C "$BASE_DIR" fetch --quiet --prune origin || anomaly "cannot fetch origin: $GIT_ERROR"
 fi
 
 # Fetched and merged objects go here, so that a dry run sees new commits and leaves the clone as it is.
@@ -134,21 +134,34 @@ OBJECTS="$(git -C "$BASE_DIR" rev-parse --path-format=absolute --git-path object
 scratch_git() {
   GIT_OBJECT_DIRECTORY="$SCRATCH" GIT_ALTERNATE_OBJECT_DIRECTORIES="$OBJECTS" git -C "$BASE_DIR" "$@"
 }
+# Read the tip before the fetch, so that the fetch holds it even when the branch moves.
+TIP="$(git -C "$BASE_DIR" ls-remote origin "refs/heads/$DEFAULT" | cut -f1)" || TIP=""
 refs=("refs/heads/$DEFAULT" "refs/pull/$PR/head")
 for row in "${OPEN[@]}"; do refs+=("refs/pull/${row%% *}/head"); done
 scratch_git fetch --quiet --refmap= --no-tags --no-write-fetch-head --no-auto-maintenance origin "${refs[@]}" ||
   anomaly "cannot fetch the pull request commits"
-TIP="$(git -C "$BASE_DIR" ls-remote origin "refs/heads/$DEFAULT" | cut -f1)" || TIP=""
 
 # A real run holds the lock of the runner until it ends. A dry run creates no lock file.
 declare -A HELD=()
 take_lock() {
-  local fd
+  local fd new=""
   if $DRY_RUN; then
     [[ ! -e "$1" ]] || flock -n -s "$1" true
   elif [[ -z "${HELD[$1]:-}" ]]; then
-    exec {fd}> "$1" && flock -n "$fd" && HELD[$1]=1
+    [[ -e "$1" ]] || new=1
+    exec {fd}>> "$1" && flock -n "$fd" || return
+    [[ -z "$new" ]] || echo post-merge >&"$fd"
+    HELD[$1]=1
   fi
+}
+
+# A lock file that this script made has a mark, and says nothing about an earlier run.
+run_ended() { [[ -e "$1" && ! -s "$1" ]] && take_lock "$1"; }
+
+# The runner names its lock after the issue, whatever the metadata file is called.
+lock_of() {
+  jq -r --arg dir "$SESSIONS_DIR" --arg fallback "${1%.json}.lock" '(.issue // .issue_number | tostring) as $n
+    | if $n | test("^[0-9]+$") then "\($dir)/\(.repo | strings | sub("/"; "--"))-\($n).lock" else $fallback end' "$1"
 }
 
 METAS=() KEEP=""
@@ -164,16 +177,18 @@ for file in "$SESSIONS_DIR"/*.json; do
     (( code == 1 || code == 4 )) || printf 'Warning: cannot read %s\n' "$file" >&2
     continue
   fi
-  # The runner names its lock after the issue, whatever the metadata file is called.
-  lock="$(jq -r --arg dir "$SESSIONS_DIR" --arg fallback "${file%.json}.lock" '(.issue // .issue_number | tostring) as $n
-    | if $n | test("^[0-9]+$") then "\($dir)/\(.repo | sub("/"; "--"))-\($n).lock" else $fallback end' "$file")"
+  lock="$(lock_of "$file")"
   reason=""
-  if ! take_lock "$lock"; then
+  status="$(jq -r '.status // empty' "$file")"
+  # A run with no lock file is not known to have ended, so make no file for it.
+  if [[ "$status" == running && ! -e "$lock" ]]; then
+    reason="its session is running"
+  elif ! take_lock "$lock"; then
     reason="a run holds its lock"
   else
     status="$(jq -r '.status // empty' "$file")"
     [[ "$status" != merged ]] || continue
-    [[ "$status" != running ]] || reason="its session is running"
+    [[ "$status" != running || ! -s "$lock" ]] || reason="its session is running"
   fi
   if [[ -n "$reason" ]]; then
     anomaly "meta ${file##*/} not written, $reason"
@@ -183,17 +198,17 @@ for file in "$SESSIONS_DIR"/*.json; do
   fi
 done
 
-# Print why the worktree is in use. clean.sh checks that only for a locked one.
+# Set reason when the worktree is in use. clean.sh checks that only for a locked one.
+# Not a command substitution, which would drop the locks that run_ended takes.
 in_use() {
   local cwd file
   while IFS= read -r cwd; do
-    [[ "$cwd/" != "$1/"* ]] || { printf 'a process runs there'; return; }
+    [[ "$cwd/" != "$1/"* ]] || { reason='a process runs there'; return; }
   done < <(readlink /proc/[0-9]*/cwd 2> /dev/null)
   for file in "$SESSIONS_DIR"/*.json; do
     if jq -e --arg path "$1" '.status == "running" and ((.worktree // "") | . == $path or startswith($path + "/"))' \
       "$file" > /dev/null 2>&1; then
-      printf 'a running session uses it'
-      return
+      run_ended "$(lock_of "$file")" || { reason='a running session uses it'; return; }
     fi
   done
 }
@@ -212,7 +227,7 @@ if $OWN_BRANCH; then
     anomaly "kept branch $HEAD_BRANCH: the main checkout is on it"
   elif (( ${#WORKTREES[@]} )); then
     reason="$KEEP"
-    for path in "${WORKTREES[@]}"; do reason="${reason:-$(in_use "$path")}"; done
+    for path in "${WORKTREES[@]}"; do [[ -n "$reason" ]] || in_use "$path"; done
     if [[ -n "$reason" ]]; then
       anomaly "kept ${WORKTREES[0]}: $reason"
     else
@@ -236,10 +251,10 @@ if $OWN_BRANCH; then
       anomaly "kept branch $HEAD_BRANCH: its tip is not in the pull request"
     elif $DRY_RUN; then
       printf 'would remove  branch %s\n' "$HEAD_BRANCH"
-    elif git -C "$BASE_DIR" branch --quiet -D -- "$HEAD_BRANCH"; then
+    elif delete_branch "$BASE_DIR" "$HEAD_BRANCH"; then
       printf 'removed       branch %s\n' "$HEAD_BRANCH"
     else
-      anomaly "kept branch $HEAD_BRANCH: git cannot delete it"
+      anomaly "kept branch $HEAD_BRANCH: $GIT_ERROR"
     fi
   fi
 fi
@@ -251,7 +266,7 @@ for file in "${METAS[@]}"; do
   fi
   tmp=""
   if tmp="$(mktemp "$file.tmp.XXXXXX")" &&
-    jq --arg url "$PR_URL" '. + {status: "merged", note: "Merged \($url)", pr_url: $url, updated_at: (now | todate)}' \
+    jq --arg url "$PR_URL" '. + {status: "merged", note: "Merged \($url)", pr_url: $url, updated_at: (now | todate), post_merge: true}' \
       "$file" > "$tmp" && mv "$tmp" "$file"; then
     say meta "${file##*/} merged"
   else
