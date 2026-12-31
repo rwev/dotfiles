@@ -416,6 +416,62 @@ class InstallerTests(unittest.TestCase):
         self.install('--harnesses=grok')
         self.assertEqual(before, self.snapshot())
 
+    def test_grok_adds_defaults_beside_array_tables(self):
+        grok = self.home / '.grok'
+        grok.mkdir()
+        source = '[[cli.channels.unified.sources]]\ntype = "local"\n'
+        configs = [
+            source,
+            # A key in an array entry is not the same key in a tracked table.
+            '[ui]\ntheme = "local"\n' + source + 'theme = "entry"\nenabled = true\n',
+            '[ui]\ntheme = "local"\n  [[cli.x]]  # entry\nyolo = false\n' + source,
+            '[[permission.rules]]\naction = "allow"\n',
+        ]
+        for config in configs:
+            with self.subTest(config=config):
+                (grok / 'config.toml').write_text(config)
+                self.install('--harnesses=grok')
+                self.assertEqual(tomllib.loads((grok / 'config.toml').read_text()),
+                                 grok_defaults_with(tomllib.loads(config)))
+                before = self.snapshot()
+                self.install('--harnesses=grok')
+                self.assertEqual(before, self.snapshot())
+
+    def test_grok_preserves_array_tables_that_collide_with_defaults(self):
+        grok = self.home / '.grok'
+        grok.mkdir()
+        for config in ['[[ui]]\ntheme = "local"\n',
+                       '[[permission]]\n',
+                       '[[ui.status_line]]\n',
+                       '[[compat]]  # parent\n',
+                       '[["cli".sources]]\n',
+                       '[[cli.sources]\n',
+                       '[[permission.ask]]\n',
+                       '[[permission.ask.x]]\n',
+                       '[[ui.theme]]\n',
+                       '[[ui.theme.x]]\n',
+                       '[ui.theme]\n',
+                       '[permission.ask.x]\n',
+                       *(f'[custom]\nflags = [\n  [[{word}]]\n]\n'
+                         for word in ('true', 'false', 'inf', 'nan'))]:
+            with self.subTest(config=config):
+                (grok / 'config.toml').write_text(config)
+                result = self.install('--harnesses=grok')
+                self.assertIn('Preserving alternate Grok TOML syntax', result.stdout)
+                self.assertEqual((grok / 'config.toml').read_text(), config)
+
+    def test_toml_root_default_precedes_array_tables(self):
+        config = self.home / 'config.toml'
+        config.write_text('[[cli.sources]]\ntype = "local"\n')
+        result = subprocess.run([
+            'bash', '-c',
+            'source "$1"; toml_insert_default "$2" "" "$3"',
+            'test-default', str(ROOT / 'install/agent-config.sh'), str(config), 'model = "x"',
+        ], env=self.env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(tomllib.loads(result.stdout),
+                         {'model': 'x', 'cli': {'sources': [{'type': 'local'}]}})
+
     def test_grok_preserves_alternate_runtime_syntax(self):
         grok = self.home / '.grok'
         grok.mkdir()
