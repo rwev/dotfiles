@@ -341,7 +341,7 @@ does not create duplicate Grok skill links.
 | `.opencode/templates/agents/`           | Native role metadata, outside discovery.                       |
 | `.copilot/agents/`                      | Native Copilot role metadata.                                  |
 | `.claude/settings.json`                 | Existing Claude runtime defaults and statusline wiring.        |
-| `.claude/claude-issue-runner.sh`        | Headless `my-pickup-ticket` runs for a driver bot.             |
+| `.claude/claude-issue-runner.sh`        | Headless Claude runs for a driver bot.                         |
 | `.opencode/opencode.json`               | Existing permissions and neutral persona instruction path.     |
 | `.grok/templates/agents/`               | Native Grok specialist metadata, outside discovery.            |
 | `.grok/config.toml`                     | Grok runtime defaults and command statusline wiring.           |
@@ -504,9 +504,8 @@ to one worktree and one pull request. A ticket that asks only for a report,
 comments, or issues ends without a pull request.
 
 When no user can answer an important question, `my-research`, `my-plan`,
-`my-build`, and `my-pickup-ticket` stop before they build. The final message
-ends with a block that starts with the line `OPEN_QUESTIONS:`. A script can send
-that block to you and resume the session with your answers. The format is in
+`my-build`, and `my-pickup-ticket` stop before they build, and end with their
+questions. The rules are in
 [Unattended run](.agents/references/orchestration.md#unattended-run).
 
 `my-build` runs tasks in parallel and keeps test runs few:
@@ -588,50 +587,39 @@ that line, `git add .` in the main checkout stages the worktrees.
 
 ### Headless issue runs
 
-`~/.claude/claude-issue-runner.sh` runs `my-pickup-ticket` on one GitHub issue
-with nobody at the terminal. A driver bot starts it and reads the exit code. It
-needs `claude`, `gh`, `git`, `jq`, and `flock`, so it is for Linux only. It runs
-Claude with `--dangerously-skip-permissions`.
+`~/.claude/claude-issue-runner.sh` runs Claude on GitHub issues, or on a task,
+with nobody at the terminal. A driver bot starts it and reads the exit code and
+the JSON on stdout. It needs `claude`, `gh`, `git`, `jq`, and `flock`, so it is
+for Linux only. It runs Claude with `--dangerously-skip-permissions`.
 
 ```bash
 ~/.claude/claude-issue-runner.sh --repo owner/name --issue 42
-~/.claude/claude-issue-runner.sh --resume <meta.json> --answers "1: A. 2: B."
+~/.claude/claude-issue-runner.sh --repo owner/name --issue 42 --issue 43
+~/.claude/claude-issue-runner.sh --repo owner/name --task "Find why the build is slow."
+~/.claude/claude-issue-runner.sh --resume <meta.json> --task "1: A. 2: B."
 ```
 
-| Exit | Meaning                                                                                     |
-| ---- | ------------------------------------------------------------------------------------------- |
-| `0`  | Done. A pull request is open or merged during the run, or none was needed (no `PR_URL`).    |
-| `20` | Claude has questions, or stopped early with no open pull request.                           |
-| `42` | Usage limit. Resume after the reset time in the output.                                     |
-| `1`  | Error, or the run was interrupted.                                                          |
+| Exit | Meaning                                                                        |
+| ---- | ------------------------------------------------------------------------------ |
+| `0`  | Done. A pull request, if one is named, is open or was merged during the run.   |
+| `20` | Claude has questions, or stopped before the work was done.                     |
+| `42` | Usage limit. Resume after the reset time in `note`.                            |
+| `1`  | Error, or the run was interrupted.                                             |
 
-When Claude has an important question, it stops before it builds. The script
-prints the questions in full and saves them next to the metadata. The driver
-sends them to the user, then resumes the same session with `--answers`. The
-research and the plan stay in context.
-
-To find the pull request, the runner tries these in order:
-
-1. The pull request of the worktree's branch. A stacked one counts.
-2. A pull request that GitHub links to the issue.
-3. A pull request URL in Claude's final message. Its body must close the issue
-   or say that it is part of it.
-
-The pull request must be open, or merged during the run. In each step, an open
-one wins over a merged one.
-
-A fresh run removes the pull request URL of an earlier run from the metadata.
-
-Each job needs an issue. For a job without a ticket, create one first with
-`gh issue create` and put the job in it. Claude posts its result as a comment
-and ends with `NO_PULL_REQUEST:`. The runner then exits `0` with no `PR_URL`.
-
-The runner clones the repo when the checkout is missing. It stops with exit `1`
-when the folder is not a clone of the repo.
-
-The runner waits for background subagents with no time limit. To set one, set
-`CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` in milliseconds. Other `claude -p` runs
-keep the 30-minute setting.
+- With issues, Claude runs `my-pickup-ticket` on them as one batch. With a task
+  only, the task is the prompt.
+- Claude returns its outcome as structured output, so the skills carry nothing
+  that is only for the runner.
+- When Claude has an important question, it stops before it builds. The driver
+  sends `questions` to the user, then resumes the same session with the answers
+  in `--task`.
+- The runner checks that a reported pull request belongs to the repo and is open,
+  or was merged during the run.
+- The runner clones the repo when the checkout is missing. It stops with exit `1`
+  when the folder is not a clone of the repo.
+- The runner waits for background subagents with no time limit. To set one, set
+  `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` in milliseconds. Other `claude -p` runs
+  keep the 30-minute setting.
 
 Run it with `--help` for each option and environment variable.
 

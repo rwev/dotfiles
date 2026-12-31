@@ -49,8 +49,6 @@ them for its job. A finding starts with `file:line`.
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `correctness`      | A `_my-reviewer` finding about logic, coverage, or secrets.                                                                            |
 | `clean code`       | A `_my-reviewer` finding that shrinks the diff.                                                                                        |
-| `OPEN_QUESTIONS:`  | First line of the questions that stop an [unattended run](~/.agents/references/orchestration.md#unattended-run).                       |
-| `NO_PULL_REQUEST:` | Last line of a finished [ticket run](~/.agents/skills/my-pickup-ticket/SKILL.md) that needs no pull request, with links to the result. |
 
 ## Checks
 

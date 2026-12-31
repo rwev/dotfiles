@@ -53,21 +53,10 @@ headless run.
 - Do not wait for an approval of work, such as of an outline. Continue, and
   report what nobody approved. This does not permit an action that needs a yes,
   such as a destructive one, and does not override a rule that says to stop.
-- End the final message with the block below. Put findings and risks before it
-  and nothing after it. A driver finds the marker line, sends the block to the
-  user as it is, and resumes this session with the answers.
-- Print the marker line exactly: no `#`, no bold, no code fence. Print it only
-  when you stop for a question.
-- Write each question so that a reader who sees only the block can decide.
-
-```
-OPEN_QUESTIONS:
-
-1. <question>
-   - Context: <what the user must know to decide>
-   - Options: (a) <option and trade-off>; (b) <option and trade-off>
-   - Recommended: (<letter>) <one-line reason>
-```
+- End the final message with the questions. Put findings and risks before
+  them.
+- Write each question so that a reader who sees only the questions can decide.
+  Give its context, its options with their trade-offs, and your recommendation.
 
 When the answers arrive, continue from the step that stopped.
 
