@@ -1,11 +1,11 @@
 ---
-name: my-audit
+name: my-sweep
 description: >-
   Audit a codebase, file the findings as issues, and take each issue to a
   pull request through its own worker, in rounds. Can also start from issues
   that exist. TRIGGER — invoke whenever the user wants a full audit that ends
-  in issues or fixes, or a backlog worked through (e.g. "audit this repo and
-  fix what you find", "prerelease audit", "work through these issues"). SKIP
+  in issues or fixes, or a backlog worked through (e.g. "sweep this repo", "audit
+  this repo and fix what you find", "prerelease audit", "work through these issues"). SKIP
   for a diff — use my-review or my-security. SKIP for one ticket or one
   related batch — use my-pickup-ticket.
 compatibility: Requires native and nested subagents, the _my-explorer role, and gh or glab. Workers also need _my-implementer and _my-reviewer.
@@ -18,7 +18,7 @@ write no product code.
 Check native subagents and `_my-explorer` first. When the run goes past issues,
 also check `_my-implementer` and `_my-reviewer` before you file or dispatch,
 because the workers need them. If one that the run needs is missing, report
-`Unsupported: my-audit requires <what is missing>` and stop.
+`Unsupported: my-sweep requires <what is missing>` and stop.
 
 When the user gives issues, do steps 1 and 2, then go to step 7.
 
@@ -32,7 +32,7 @@ When the user gives issues, do steps 1 and 2, then go to step 7.
      Say what a merge starts, such as a release.
    - Follow-up rounds. Default: one. Say that follow-ups that meet the bar are
      filed without another pause.
-2. **Ledger** — Keep `<date>.audit.md` in the common Git directory
+2. **Ledger** — Keep `<date>.sweep.md` in the common Git directory
    (`git rev-parse --git-common-dir`). After an interruption, read it first,
    then the live issues and pull requests. The live state wins. It holds:
    - The answers from step 1, and the facts from step 7.

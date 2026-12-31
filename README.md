@@ -415,7 +415,6 @@ and makes no network requests. See
 
 | Skill                  | Purpose                                                        |
 | ---------------------- | -------------------------------------------------------------- |
-| `my-audit`             | Audit a codebase, file issues, and take each to a pull request. |
 | `my-build`             | Implement each task, then commit it through `my-commit`.       |
 | `my-capture-knowledge` | Save session findings at the workspace root.                   |
 | `my-commit`            | Stage paths and commit. Used by hand and by `my-build`.        |
@@ -428,6 +427,7 @@ and makes no network requests. See
 | `my-research`          | Research a question and map the possibilities.                 |
 | `my-review`            | Review a diff with an independent reviewer.                    |
 | `my-security`          | Audit code with an independent reviewer.                       |
+| `my-sweep`             | Audit a codebase, file issues, and take each to a pull request. |
 | `my-test`              | Find and run the project's tests.                              |
 | `my-tidy`              | Clean the current diff without behavior changes.               |
 | `my-wip`               | Save work in a labeled stash.                                  |
@@ -487,7 +487,7 @@ you group. It picks the lightest route through these skills, and holds the run
 to one worktree and one pull request. A ticket that asks only for a report,
 comments, or issues ends without a pull request.
 
-`my-audit` audits a codebase and files the findings that you pick as issues. It
+`my-sweep` audits a codebase and files the findings that you pick as issues. It
 can also start from issues that exist. Each issue gets its own
 [ticket worker](.agents/references/orchestration.md#ticket-worker), which runs
 `my-pickup-ticket`. It merges only when you agree at the start.
@@ -509,7 +509,7 @@ questions. The rules are in
 The rules are in [Task shape](.agents/references/orchestration.md#task-shape)
 and [Checks](.agents/references/orchestration.md#checks).
 
-`my-audit`, `my-plan`, `my-research`, `my-build`, `my-security`, `my-review`,
+`my-plan`, `my-research`, `my-build`, `my-security`, `my-review`, `my-sweep`,
 and `my-write` check required capabilities before work.
 They stop as unsupported when their required subagents or roles are absent.
 They do not replace independent review with self-review or sequential execution.
@@ -537,7 +537,7 @@ Agents work in a [Git worktree](https://git-scm.com/docs/git-worktree), so
 sessions on the same project do not share a folder. One session gets one
 worktree, and its subagents share it. The exception is each
 [ticket worker](.agents/references/orchestration.md#ticket-worker) of
-`my-audit`, which makes its own.
+`my-sweep`, which makes its own.
 
 1. Start a session in the main checkout as usual, with `cld`, `grk`, or another
    tool. Questions, reading, and planning happen there.

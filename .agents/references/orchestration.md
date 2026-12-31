@@ -224,7 +224,7 @@ tell you nothing new.
 
 - Only the coordinator spawns subagents. Subagents never invoke `my-*` skills
   or spawn nested agents.
-  - <a id="ticket-worker"></a>One exception: `my-audit` dispatches a
+  - <a id="ticket-worker"></a>One exception: `my-sweep` dispatches a
     `ticket worker` for each issue. It is the `coordinator` of that issue: it
     runs `my-pickup-ticket` and the skills of its route in its own worktree,
     and starts their roles. Those roles follow every rule here. No other skill
@@ -235,7 +235,7 @@ tell you nothing new.
 - Three caps are the only exceptions to that agent limit rule:
   - `_my-explorer` lanes. In `my-research`, `my-plan`, and `my-build`, use one
     lane for a localized change or a small repo. Add a lane only for a separate
-    area or for web research. `my-research`, `my-plan`, and `my-audit` start at
+    area or for web research. `my-research`, `my-plan`, and `my-sweep` start at
     most four in one wave. Merge related scopes to fit.
   - `my-review` uses one lane by default and at most three. Split by files,
     never by checklist. Give each changed file to exactly one lane, and pair

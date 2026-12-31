@@ -8,7 +8,7 @@ override these defaults.
 
 - `_my-*` files are specialist agent roles. Dispatch them as native subagents.
 - `my-*` directories are skills. Invoke them as workflows.
-- `my-audit`, `my-build`, `my-security`, `my-plan`, `my-research`, `my-review`,
+- `my-build`, `my-security`, `my-plan`, `my-research`, `my-review`, `my-sweep`,
   and `my-write` need native subagents.
 - As the coordinator, stop as unsupported when a required role or subagent
   is missing.
