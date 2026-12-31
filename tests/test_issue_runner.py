@@ -68,7 +68,6 @@ class IssueRunnerTests(unittest.TestCase):
             'CLAUDE_BIN': str(self.path / 'bin/claude'), 'CLAUDE_SESSIONS_DIR': str(self.sessions),
             'CLAUDE_WORKSPACE_DIR': str(self.path / 'work'), 'FAKE': str(self.fake),
             'FAKE_PR_STATE': 'OPEN', 'FAKE_PR_MERGED_AT': BEFORE,
-            'GIT_RETRY_SECONDS': '0',
             'GIT_AUTHOR_NAME': 't', 'GIT_AUTHOR_EMAIL': 't@example.com',
             'GIT_COMMITTER_NAME': 't', 'GIT_COMMITTER_EMAIL': 't@example.com',
         })
@@ -298,29 +297,12 @@ class IssueRunnerTests(unittest.TestCase):
         self.fresh()
         self.assertEqual(self.call(1, 'cwd').strip(), str(self.base))
 
-    def test_a_fetch_retries_on_a_lock(self):
-        (self.path / 'bin/git').write_text(f'''#!/bin/bash
-if [[ " $* " == *" fetch "* && -f "$FAKE/locked" ]]; then
-  rm "$FAKE/locked"; echo "error: cannot lock ref 'x'" >&2; exit 1
-fi
-exec {shutil.which('git')} "$@"
-''')
-        (self.path / 'bin/git').chmod(0o755)
-        (self.fake / 'locked').touch()
-        link = self.path / 'runner-link'
-        link.symlink_to(RUNNER)
-        tip = self.push()
-        self.reply()
-        out = self.start(runner=link).communicate(timeout=30)[0]
-        self.assertNotIn('Warning', out)
-        self.assertEqual(self.head(), tip)
-
-    def test_a_lasting_fetch_failure_is_a_warning_with_the_error(self):
+    def test_a_fetch_failure_is_a_warning_with_the_error(self):
         self.push()
         (self.base / '.git/refs/remotes/origin/main.lock').touch()
         self.reply()
         self.assertRegex(self.fresh().stderr,
-                         r'Warning: cannot fetch acme/widget: error: cannot lock ref')
+                         r'(?s)cannot lock ref.*Warning: cannot fetch acme/widget')
 
     def test_a_folder_that_is_not_a_clone_of_the_repo_stops_the_run(self):
         def check():

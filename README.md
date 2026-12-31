@@ -380,7 +380,7 @@ Claude settings also control these behaviors:
   sandbox can run. On Linux, the sandbox needs `bubblewrap` and `socat`. The
   installer does not install them.
 - With the sandbox active, list each command that must leave it in
-  `sandbox.excludedCommands`. `gh`, the worktree cleanup script, and the `git`
+  `sandbox.excludedCommands`. `gh` and the `git`
   commands that set an upstream run outside it, in every project.
 - Sandboxed commands can write `/private/var/folders`, where macOS keeps
   temporary files. They can reach `github.com` and bind local ports.
@@ -438,7 +438,6 @@ and makes no network requests. See
 | `my-test`              | Find and run the project's tests.                              |
 | `my-tidy`              | Clean the current diff without behavior changes.               |
 | `my-wip`               | Save work in a labeled stash.                                  |
-| `my-worktrees`         | List worktrees and remove the finished ones.                   |
 | `my-write`             | Write a document with isolated research, drafting, and review. |
 
 Use native invocation syntax: `/my-commit` in Claude, or ask the CLI to use
@@ -554,8 +553,7 @@ worktree, and its subagents share it.
    newest code on the remote. It works, tests, and commits there.
 3. The session opens a pull request from the worktree. A separate piece of work
    gets a new worktree.
-4. After the merge, say "clean up the worktrees" to an agent. You can also run
-   `bash ~/.agents/skills/my-worktrees/clean.sh`.
+4. After the merge, remove the worktree with `git worktree remove <path>`.
 
 This is a written rule in [`.agents/AGENTS.md`](.agents/AGENTS.md). No tool
 enforces it, except for sessions that you start in the `claude agents` screen.
@@ -576,11 +574,6 @@ A new worktree has tracked files only. For ignored files that a build needs, add
 a `.worktreeinclude` file to the project root. It uses `.gitignore` syntax.
 Claude copies the ignored files that match. In other tools, the rule tells the
 agent to copy them.
-
-The cleanup removes a worktree only when its pull request is merged at the same
-commit. It keeps uncommitted files, later commits, and an ignored file that
-exists only there. With `--closed`, it also removes a locked worktree when its
-Claude session has ended and its pull request is merged or closed.
 
 The installer adds `**/.claude/worktrees/` to `~/.config/git/ignore`. Without
 that line, `git add .` in the main checkout stages the worktrees.
@@ -740,7 +733,7 @@ runtime files. It also checks generated profiles and skill metadata.
 `terms.md`. The same file checks anchors, links, and skill-agent
 duplication. `tests/test_issue_runner.py` runs the issue runner with fake
 `claude` and `gh` commands. `tests/test_worktrees.py` checks the
-worktree command from the rules and the cleanup in throwaway repos. When `grok`
+worktree command from the rules in throwaway repos. When `grok`
 is on `PATH`, the suite checks native discovery in isolated homes outside this
 repository. The check sends no model requests. Script tests use an isolated PATH
 and send no network requests.
