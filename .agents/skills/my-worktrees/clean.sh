@@ -8,14 +8,12 @@ set -euo pipefail
 dry_run=false
 closed=false
 only=""
-save=false
 for arg in "$@"; do
   case "$arg" in
     --dry-run) dry_run=true ;;
     --closed) closed=true ;;
     --branch=?*) only="${arg#--branch=}" ;;
-    --save-local-properties) save=true ;;
-    *) printf 'Usage: clean.sh [--dry-run] [--closed] [--branch=NAME] [--save-local-properties]\n' >&2; exit 2 ;;
+    *) printf 'Usage: clean.sh [--dry-run] [--closed] [--branch=NAME]\n' >&2; exit 2 ;;
   esac
 done
 
@@ -31,7 +29,6 @@ only_here() {
     [[ "$file" == '!! '* ]] || continue
     file="${file:3}"
     [[ "$file" == */ || "${file##*/}" == .DS_Store ]] && continue
-    $move && [[ "$file" == local.properties ]] && continue
     cmp -s "$1/$file" "$main/$file" || { printf '%s' "$file"; return; }
   done < <(git -C "$1" status --porcelain --ignored -z)
 }
@@ -48,31 +45,20 @@ is_finished() {
 
 # Print why a lock must stay. A headless Claude session leaves its lock behind.
 # A sandbox hides other processes, so a session record also counts as open.
+# It can also refuse a signal, so only "No such process" shows that a process ended.
 lock_in_use() {
   local path="$1" pid sessions="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sessions"
   pid="$(sed -nE 's/^claude (agent|session) .*\(pid ([0-9]+).*/\2/p' <<< "$2")"
   if [[ -z "$pid" ]]; then
     printf 'locked, but not by a Claude session'
-  elif ps -p "$pid" > /dev/null 2>&1 || [[ -e "$sessions/$pid.json" ]] ||
+  elif [[ "$(LC_ALL=C; kill -0 "$pid" 2>&1)" != *'No such process'* ]] || [[ -e "$sessions/$pid.json" ]] ||
     grep -qsF -e "\"cwd\":\"$path\"" -e "\"cwd\":\"$path/" "$sessions"/*.json; then
     printf 'locked, its session is still open'
   fi
 }
 
-# An Android main checkout has no local.properties, so the file of a worktree can move there.
-can_move() {
-  [[ -f "$1/local.properties" && ! -e "$main/local.properties" && ! -L "$main/local.properties" ]] &&
-    git -C "$1" check-ignore -q local.properties && git -C "$main" check-ignore -q local.properties
-}
-
-# The file can hold secrets, and noclobber never writes over one.
-save_properties() {
-  (umask 077; set -o noclobber; cat "$1/local.properties" > "$main/local.properties") &&
-    cmp -s "$1/local.properties" "$main/local.properties"
-}
-
 clean() {
-  local path="$1" head="$2" branch="$3" locked="$4" reason="$5" keep="" file move=false
+  local path="$1" head="$2" branch="$3" locked="$4" reason="$5" keep="" file
   if [[ ! -d "$path" ]]; then
     keep="folder is missing, run git worktree prune"
   elif [[ "$path" == "$here" ]]; then
@@ -83,7 +69,6 @@ clean() {
     keep="no merged pull request for its last commit"
     if $locked; then keep="no merged or closed pull request for its last commit"; fi
   else
-    if $save && can_move "$path"; then move=true; fi
     file="$(only_here "$path")"
     if [[ -n "$file" ]]; then
       keep="ignored file exists only here: $file"
@@ -91,15 +76,6 @@ clean() {
       keep="locked, run again with --closed"
     elif $locked; then
       keep="$(lock_in_use "$path" "$reason")"
-    fi
-  fi
-  if [[ -z "$keep" ]] && $move; then
-    if $dry_run; then
-      printf 'would save    %s\n' "$main/local.properties"
-    elif save_properties "$path"; then
-      printf 'saved         %s\n' "$main/local.properties"
-    else
-      keep="cannot save local.properties to the main checkout"
     fi
   fi
   if [[ -n "$keep" ]]; then

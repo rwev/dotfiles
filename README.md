@@ -364,9 +364,11 @@ Claude (`permissions.ask`), Grok (`[permission] ask`), and OpenCode
 config-file command rules, so it gets none. The rules match agent shell
 calls only; the `.gitconfig` `pf` alias is unaffected. Each list names the
 bare commands too, because Grok and older Claude builds do not match
-`git reset --hard *` against `git reset --hard`. Claude and Grok skip these
-asks in `bypassPermissions` or always-approve mode, which is the Grok default
-here (checked on Grok 1.0.106). Use a `deny` rule there for a hard block.
+`git reset --hard *` against `git reset --hard`. Claude does not skip these
+asks in any permission mode, `bypassPermissions` included. A `claude -p` run
+has no user to answer, so Claude denies the call. Grok skips these asks in
+always-approve mode, which is the Grok default here (checked on Grok 1.0.106).
+Use a `deny` rule in Grok for a hard block.
 
 The model, permission, memory, plugin, and UI defaults stay in place. Claude
 settings do not set a reasoning effort. Copilot keeps vendor runtime defaults.
@@ -380,11 +382,10 @@ Claude settings also control these behaviors:
   sandbox can run. On Linux, the sandbox needs `bubblewrap` and `socat`. The
   installer does not install them.
 - With the sandbox active, list each command that must leave it in
-  `sandbox.excludedCommands`. `gh`, `./gradlew`, and the `git` commands that
-  set an upstream run outside it, in every project.
-- Sandboxed commands can write the Gradle and Android folders, except their
-  init scripts, properties, and keys. They can reach `github.com` and bind
-  local ports.
+  `sandbox.excludedCommands`. `gh`, the worktree cleanup script, and the `git`
+  commands that set an upstream run outside it, in every project.
+- Sandboxed commands can write `/private/var/folders`, where macOS keeps
+  temporary files. They can reach `github.com` and bind local ports.
 
 ### Grok runtime
 
@@ -577,12 +578,7 @@ that a session follows the rule. See [Evals](#evals).
 A new worktree has tracked files only. For ignored files that a build needs, add
 a `.worktreeinclude` file to the project root. It uses `.gitignore` syntax.
 Claude copies the ignored files that match. In other tools, the rule tells the
-agent to copy them. An Android project usually needs this:
-
-```text
-local.properties
-debug.keystore
-```
+agent to copy them.
 
 The cleanup removes a worktree only when its pull request is merged at the same
 commit. It keeps uncommitted files, later commits, and an ignored file that
@@ -710,10 +706,7 @@ Obey these rules in the driver:
   processes.
 - Treat each exit code other than `0` as a wake-up.
 
-`post-merge.sh` never merges, pushes, or deletes a remote branch. An Android
-main checkout often has no `local.properties`. When the script removes a
-worktree, it copies that ignored file into such a checkout. This copy never
-replaces a file.
+`post-merge.sh` never merges, pushes, or deletes a remote branch.
 
 ### Local overrides and migration
 

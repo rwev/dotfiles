@@ -86,8 +86,8 @@ so only read there.
 - The worktree starts from the newest code on the remote. The main checkout can
   be older, so read a file again in the worktree before you edit it.
 - The worktree has no ignored files. Before the first build, install the
-  dependencies and copy the ignored config files, such as `local.properties`,
-  from the main checkout. To find them there, read `.worktreeinclude` and run
+  dependencies and copy the ignored config files from the main checkout. To
+  find them there, read `.worktreeinclude` and run
   `git ls-files -oi --exclude-standard --directory`. Skip build output. When
   the main checkout lacks a file that the build needs, copy it from another
   worktree, or write it when it holds only a local path. Do not print them.
@@ -121,11 +121,10 @@ so only read there.
 - Do not stop a process that you did not start, unless the user asks.
 - Parallel sessions share build caches and their locks. When a lock is busy,
   wait and retry. Do not stop the other process or delete its lock. When three
-  tries fail and memory is free, give this worktree its own cache folder, such
-  as with `./gradlew -g <dir>`.
+  tries fail and memory is free, give this worktree its own cache folder.
 - Put scratch files in one folder of your own, from `mktemp -d`, because
-  sessions share the temp folder. Delete that folder when you are done. Do not
-  ask.
-- In Claude, a command that is excluded from the sandbox, such as `./gradlew`
-  or `gh`, runs outside it only as a bare command: no `cd`, variable, or
-  `timeout` before it.
+  sessions share the temp folder. When you are done, delete that folder with
+  `command rm -r` and its literal path. Do not ask. `command` skips an `rm -i`
+  alias, and `rm -rf` needs approval.
+- In Claude, a command that is excluded from the sandbox, such as `gh`, runs
+  outside it only as a bare command: no `cd`, variable, or `timeout` before it.

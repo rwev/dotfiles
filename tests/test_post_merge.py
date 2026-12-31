@@ -95,7 +95,7 @@ class PostMergeTests(unittest.TestCase):
         }
         self.git('init', '-q', '--bare', '-b', self.default, str(self.origin), cwd=self.tmp)
         self.git('clone', '-q', str(self.origin), str(self.seed), cwd=self.tmp)
-        (self.seed / '.gitignore').write_text('.env\nlocal.properties\nbuild/\n__pycache__/\n.claude/worktrees/\n')
+        (self.seed / '.gitignore').write_text('.env\nbuild/\n__pycache__/\n.claude/worktrees/\n')
         (self.seed / 'app.txt').write_text('one\n')
         self.git('add', '.', cwd=self.seed)
         self.git('commit', '-qm', 'init', cwd=self.seed)
@@ -641,7 +641,8 @@ class PostMergeTests(unittest.TestCase):
         self.advance('app.txt', 'main side\n')
         self.open_pr(10, 'new.txt', 'x\n', baseRefName='worktree-issue-7')
         self.open_pr(11, 'app.txt', 'other side\n')
-        (self.path / 'local.properties').write_text('token=do-not-print\n')
+        for folder in (self.base, self.path):
+            (folder / '.env').write_text('token=do-not-print\n')
 
     def test_dry_run_changes_nothing(self):
         self.everything_to_do()
@@ -650,7 +651,6 @@ class PostMergeTests(unittest.TestCase):
         self.assertEqual(self.snapshot(), before)
         self.assertEqual(self.changes(), [])
         self.assertEqual(lines[1:-1], [
-            f'would save    {self.base / "local.properties"}',
             f'would remove  {self.path}',
             'meta      acme--widget-7.json would become merged',
             'issue     #7 closed',
@@ -660,8 +660,7 @@ class PostMergeTests(unittest.TestCase):
             'merge     #11 CONFLICT app.txt'])
 
         result = self.post_merge(code=10)
-        self.assertEqual(result[1:3], [f'saved         {self.base / "local.properties"}',
-                                       f'removed       {self.path}'])
+        self.assertEqual(result[1], f'removed       {self.path}')
         self.assertNotIn('do-not-print', '\n'.join(result))
 
     def test_dry_run_reads_new_commits_without_a_fetch_into_the_clone(self):
@@ -673,14 +672,6 @@ class PostMergeTests(unittest.TestCase):
         self.assertIn('would remove  branch worktree-issue-7', lines)
         self.assertIn('merge     #11 CONFLICT app.txt', lines)
         self.assertEqual(self.snapshot(), before)
-
-    def test_saved_local_properties_are_not_an_anomaly(self):
-        self.merged_pr()
-        (self.path / 'local.properties').write_text('sdk.dir=/opt/sdk\n')
-        lines = self.post_merge()
-        self.assertIn(f'saved         {self.base / "local.properties"}', lines)
-        self.assertIn(f'removed       {self.path}', lines)
-        self.assertFalse(self.path.exists())
 
     def wrap_git(self, body):
         """Put a git before the real one. The body sees args, real, and subprocess."""

@@ -96,8 +96,23 @@ for `NEEDS_CONTEXT`, `BLOCKED`, `DONE_WITH_CONCERNS`, and
    findings. Do not fix them. A fix from this pass is a new task. Run steps 4 to 7 for it. Do not repeat this step.
 9. **Full tests** — Run `git fetch origin` and bring in the newest base per
    [sync-base](~/.agents/skills/my-pr/SKILL.md#sync-base). On a conflict that
-   needs new logic, abort the rebase or merge, and make the change a new task.
-   Run steps 4 to 7 for it, then bring in the base again. Then follow
+   needs new logic:
+   - Abort the rebase or merge. Then run `git merge --no-commit <base>`. When
+     it applies cleanly, commit it with a `chore:` message. No task is
+     necessary.
+   - Else make the resolution of the conflicted paths a new task. Run steps 4
+     to 7 for it. Only the `coordinator` runs Git commands that change state.
+   - In step 5, run `git add -N` on each new file. Freeze every conflicted path
+     and every path in `Files:` as two diffs: `git diff HEAD -- <paths>` and
+     `git diff MERGE_HEAD -- <paths>`. The reviewer reviews the resolution, not
+     the whole base.
+   - In step 7, stage every conflicted path and every path in `Files:`. Use
+     `git rm` for a chosen deletion. Then commit the merge with a `chore:`
+     message. Include all that the merge staged.
+   - On a second conflict that needs new logic, abort, stop the build, and
+     report it.
+
+   Then follow
    [full-suite](~/.agents/references/orchestration.md#full-suite). That run is
    also the check run that sync-base asks for. It comes last, so that it runs
    once on the final code.

@@ -11,9 +11,9 @@ Run the tests relevant to the current change.
 
 ## Process
 
-1. Detect the test setup from the project (e.g. `package.json`, `pyproject`,
-   `cargo`, `go`, `Makefile`). Parallelize independent suites only when
-   mutable inputs and resources are isolated per
+1. Detect the test setup from the project's manifests, build files, and CI
+   config. Parallelize independent suites only when mutable inputs and
+   resources are isolated per
    [Scheduling](~/.agents/references/orchestration.md#scheduling); otherwise
    run serially.
 2. Focus on a named test/path, else tests covering changed working-tree

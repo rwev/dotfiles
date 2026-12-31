@@ -53,26 +53,14 @@
     "enabled": true,
     "allowUnsandboxedCommands": false,
     "excludedCommands": [
-      "./gradlew *",
       "gh *",
       "git push -u origin HEAD",
-      "git branch --set-upstream-to=*"
+      "git branch --set-upstream-to=*",
+      "bash ~/.agents/skills/my-worktrees/clean.sh *"
     ],
     "filesystem": {
       "allowWrite": [
-        "~/.gradle",
-        "~/.android",
-        "~/.robolectric-download-lock",
         "/private/var/folders"
-      ],
-      "denyWrite": [
-        "~/.gradle/init.d",
-        "~/.gradle/init.gradle",
-        "~/.gradle/init.gradle.kts",
-        "~/.gradle/gradle.properties",
-        "~/.android/debug.keystore",
-        "~/.android/adbkey",
-        "~/.android/adbkey.pub"
       ]
     },
     "network": {
