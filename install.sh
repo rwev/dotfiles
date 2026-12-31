@@ -48,10 +48,10 @@ USAGE
 
 Options:
   --all              Install all modules. Do not combine with module flags.
-  --harnesses=LIST   Agent harnesses, comma-separated: claude, opencode,
-                     copilot, grok. Default: claude,grok. Use "none" alone
-                     for the shared ~/.agents layer only. Needs the agents
-                     module. "--harnesses LIST" also works.
+  --harnesses=LIST   Agent harnesses, comma-separated: claude, copilot,
+                     grok. Default: claude,grok. Use "none" alone for the
+                     shared ~/.agents layer only. Needs the agents module.
+                     "--harnesses LIST" also works.
   -n, --dry-run      Show what would change. Change nothing.
   -v, --verbose      Also show unchanged items and commands.
   -h, --help         Show this help and exit.
@@ -62,8 +62,8 @@ Environment:
   HOME               Install target for links and config.
   CLAUDE_CONFIG_DIR  Claude config dir (default: $HOME/.claude).
   COPILOT_HOME       Copilot config dir (default: $HOME/.copilot).
-  XDG_CONFIG_HOME    OpenCode config is $XDG_CONFIG_HOME/opencode
-                     (default: $HOME/.config/opencode).
+  XDG_CONFIG_HOME    Git ignore file is $XDG_CONFIG_HOME/git/ignore
+                     (default: $HOME/.config/git/ignore).
   GROK_HOME          Grok config dir (default: $HOME/.grok).
   XDG_DATA_HOME      antidote dir is $XDG_DATA_HOME/antidote
                      (default: $HOME/.local/share/antidote).
@@ -75,7 +75,7 @@ Examples:
   bash install.sh --all            # install all modules
   bash install.sh --gitconfig --zshrc
   bash install.sh --agents --dry-run
-  bash install.sh --agents --harnesses=claude,opencode,copilot,grok
+  bash install.sh --agents --harnesses=claude,copilot,grok
 USAGE
 }
 
@@ -148,11 +148,11 @@ parse_harnesses() {
   IFS=, read -r -a names <<< "$list"
   for name in "${names[@]}"; do
     case "$name" in
-      claude|opencode|copilot|grok)
+      claude|copilot|grok)
         [[ " ${SELECTED_HARNESSES[*]-} " == *" $name "* ]] || SELECTED_HARNESSES+=("$name") ;;
       none) [[ ${#names[@]} -eq 1 ]] || usage_error "none must be used alone" ;;
       universal) usage_error "universal is now none" ;;
-      *) usage_error "Unknown harness: $name (valid: claude, opencode, copilot, grok, none)" ;;
+      *) usage_error "Unknown harness: $name (valid: claude, copilot, grok, none)" ;;
     esac
   done
   local IFS=,
@@ -221,7 +221,6 @@ HOME="$(without_trailing_slashes "$HOME")"
 [[ -z "${XDG_CONFIG_HOME:-}" ]] || XDG_CONFIG_HOME="$(without_trailing_slashes "$XDG_CONFIG_HOME")"
 CLAUDE_DIR="$(without_trailing_slashes "${CLAUDE_CONFIG_DIR:-$HOME/.claude}")"
 COPILOT_DIR="$(without_trailing_slashes "${COPILOT_HOME:-$HOME/.copilot}")"
-OPENCODE_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
 GROK_DIR="$(without_trailing_slashes "${GROK_HOME:-$HOME/.grok}")"
 ANTIDOTE_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/antidote"
 

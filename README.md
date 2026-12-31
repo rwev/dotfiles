@@ -95,10 +95,10 @@ bash ~/dotfiles/install.sh --agents
 ### Choose harnesses
 
 `--harnesses` selects the harnesses for the agents module. The values are
-`claude`, `opencode`, `copilot`, `grok`, and `none`.
+`claude`, `copilot`, `grok`, and `none`.
 
 ```bash
-bash ~/dotfiles/install.sh --agents --harnesses=claude,opencode,copilot,grok
+bash ~/dotfiles/install.sh --agents --harnesses=claude,copilot,grok
 bash ~/dotfiles/install.sh --agents --harnesses claude,grok
 ```
 
@@ -144,7 +144,7 @@ agents
 
 Would install modules: zshrc, agents
 Would install harnesses: claude, grok
-Excluded harnesses: opencode, copilot. Add them with --harnesses=claude,grok,opencode,copilot
+Excluded harnesses: copilot. Add them with --harnesses=claude,grok,copilot
 2 changes, 57 unchanged, 1 backup, 0 warnings
 Dry run complete. Nothing changed. To apply: bash install.sh --zshrc --agents
 ```
@@ -281,12 +281,10 @@ See the [Agent Skills specification](https://agentskills.io/specification) and
 | CLI           | Global instruction destination               | Shared skill discovery                                                                                                 |
 | ------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | Claude Code   | `~/.claude/CLAUDE.md`                        | Installer links skills into `~/.claude/skills`. [Docs](https://code.claude.com/docs/en/skills).                        |
-| OpenCode      | `~/.config/opencode/AGENTS.md`               | Reads `~/.agents/skills`. [Docs](https://opencode.ai/docs/skills/).                                                    |
 | Copilot CLI   | `~/.copilot/copilot-instructions.md`         | Reads `~/.agents/skills`. [Docs](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills). |
 | Grok Build    | `~/.grok/AGENTS.md`                          | Reads `~/.agents/skills`. [Docs](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/08-skills.md). |
 
 Native instruction loading differs. See [Claude memory](https://code.claude.com/docs/en/memory),
-[OpenCode rules](https://opencode.ai/docs/rules/),
 [Copilot instructions](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions), and
 [Grok project rules](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/12-project-rules.md).
 
@@ -309,8 +307,8 @@ bash install.sh --agents --dry-run
 # Install shared content only, for explicit loading.
 bash install.sh --agents --harnesses=none
 
-# Install all four adapters.
-bash install.sh --agents --harnesses=claude,opencode,copilot,grok
+# Install all three adapters.
+bash install.sh --agents --harnesses=claude,copilot,grok
 ```
 
 `--agents` alone skips packages, shell changes, and unrelated dotfiles. Every
@@ -322,7 +320,6 @@ It also shows the `--harnesses` value that adds the excluded ones. A preview
 names the harnesses that it would install.
 
 The installer honors `CLAUDE_CONFIG_DIR` and `COPILOT_HOME`.
-OpenCode uses `$XDG_CONFIG_HOME/opencode` (default `~/.config/opencode`).
 Grok Build uses `GROK_HOME` directly, with `~/.grok` as the default. It still
 reads shared skills from `~/.agents/skills` with a custom home. The installer
 does not create duplicate Grok skill links.
@@ -338,11 +335,9 @@ does not create duplicate Grok skill links.
 | `.agents/references/orchestration.md`   | Shared scheduling, build-loop, and recovery rules.             |
 | `.agents/references/terms.md`           | Glossary tokens, file schemas, and anchor rules.         |
 | `.claude/templates/`                    | Native role and output-style metadata, outside discovery.      |
-| `.opencode/templates/agents/`           | Native role metadata, outside discovery.                       |
 | `.copilot/agents/`                      | Native Copilot role metadata.                                  |
 | `.claude/settings.json`                 | Existing Claude runtime defaults and statusline wiring.        |
 | `.claude/claude-issue-runner.sh`        | Headless Claude runs for a driver bot.                         |
-| `.opencode/opencode.json`               | Existing permissions and neutral persona instruction path.     |
 | `.grok/templates/agents/`               | Native Grok specialist metadata, outside discovery.            |
 | `.grok/config.toml`                     | Grok runtime defaults and command statusline wiring.           |
 | `.grok/statusline.sh`                   | Model, effort, project, worktree, context, and session cost.   |
@@ -353,20 +348,19 @@ failures honestly. Explicit user instructions override these personal defaults.
 The default persona is `my-humble-servant`. Each adapter supplies it once:
 
 - Claude uses a generated native output style; global instructions contain rules only.
-- OpenCode loads the neutral persona through its `instructions` setting.
 - Copilot and Grok receive rules plus the persona in global instructions.
 
-Claude (`permissions.ask`), Grok (`[permission] ask`), and OpenCode
-(`permission.bash`) ask before `git push --force`, `-f`, or
-`--force-with-lease`, `git reset --hard`, and `rm -rf`. Copilot has no
-config-file command rules, so it gets none. The rules match agent shell
-calls only; the `.gitconfig` `pf` alias is unaffected. Each list names the
+Claude (`permissions.ask`) and Grok (`[permission] ask`) ask before
+`git push --force`, `-f`, or `--force-with-lease`, and `git reset --hard`.
+Copilot has no config-file command rules, so it gets none. The rules match agent
+shell calls only; the `.gitconfig` `pf` alias is unaffected. Each list names the
 bare commands too, because Grok and older Claude builds do not match
-`git reset --hard *` against `git reset --hard`. Claude does not skip these
-asks in any permission mode, `bypassPermissions` included. A `claude -p` run
-has no user to answer, so Claude denies the call. Grok skips these asks in
+`git reset --hard *` against `git reset --hard`. Claude does not skip these asks
+in any permission mode, `bypassPermissions` included. A `claude -p` run has no
+user to answer, so Claude denies the call. Grok skips these asks in
 always-approve mode, which is the Grok default here (checked on Grok 1.0.106).
-Use a `deny` rule in Grok for a hard block.
+Use a `deny` rule in Grok for a hard block. The tracked settings have no rules
+that deny secret files.
 
 The model, permission, memory, plugin, and UI defaults stay in place. Claude
 settings do not set a reasoning effort. Copilot keeps vendor runtime defaults.
@@ -376,20 +370,12 @@ Claude settings also control these behaviors:
 
 - `claude -p` waits up to 30 minutes for background subagents. The Claude Code
   default is 10 minutes.
-- `sandbox.allowUnsandboxedCommands` is `false`. This takes effect only when the
-  sandbox can run. On Linux, the sandbox needs `bubblewrap` and `socat`. The
-  installer does not install them.
-- With the sandbox active, list each command that must leave it in
-  `sandbox.excludedCommands`. `gh` and the `git`
-  commands that set an upstream run outside it, in every project. Some command
-  forms, such as `gh ... | cat`, stay inside it.
-- Sandboxed commands can write `/private/var/folders`, where macOS keeps
-  temporary files. They can reach `github.com` and `api.github.com`, and bind
-  local ports.
-- `sandbox.enableWeakerNetworkIsolation` is `true`. On macOS, sandboxed commands
-  can use the system TLS trust service, so `gh` can verify certificates inside
-  the sandbox. Claude's documentation warns that this opens a path for data to
-  leave the sandbox.
+- `permissions.defaultMode` is `auto`. Claude runs most tool calls without a
+  prompt. A classifier checks them first.
+- `sandbox.enabled` is `false`. Shell commands run with the access of your user
+  account.
+- There are no deny rules. Claude can read secret files, such as `.env` files
+  and the keys in `~/.ssh` and `~/.aws`.
 
 ### Grok runtime
 
@@ -401,8 +387,8 @@ The adapter does not pin a model. Its defaults are:
 - `permission_mode = "always-approve"`, `yolo = true`, `max_thoughts_width = 120`, `compact_mode = true`, `show_timeline = true`, `page_flip_on_send = false`, and `show_thinking_blocks = true`.
 - A 600-second ask-user timeout; subagents and active-agent messages enabled.
 - Model inheritance for subagents; sandbox profile `off`.
-- Read-deny rules for common secret paths.
-- Ask rules for force-push, `git reset --hard`, and `rm -rf`.
+- No deny rules.
+- Ask rules for force-push and `git reset --hard`.
 - `[compat.claude] agents = false`, to avoid duplicate Claude global instructions.
 
 Other Claude compatibility settings remain unchanged. The `grk`, `grkc`, and
@@ -453,17 +439,12 @@ the named skill. Syntax depends on the harness.
 installer does not link it into `$HOME`. Use it from this checkout to edit
 the agent docs.
 
-The Claude, OpenCode, Copilot, and Grok adapters install
+The Claude, Copilot, and Grok adapters install
 `_my-implementer`, `_my-reviewer`,
 `_my-security-reviewer`, and `_my-explorer`. Reviewer
-profiles omit native edit tools or restrict edit permissions. Claude,
-OpenCode, and Copilot reviewers still have shell access, so
-they are read-only by instruction only. Those settings and prompts are
-not enforced filesystem isolation.
-OpenCode roles deny the `subagent` action, so
-they cannot spawn an editing subagent. OpenCode starts from an allow-all
-policy, so a role keeps web access unless its template denies it. The
-explorer template also allows `webfetch`.
+profiles omit native edit tools or restrict edit permissions. Claude and
+Copilot reviewers still have shell access, so they are read-only by instruction
+only. Those settings and prompts are not enforced filesystem isolation.
 The Claude explorer runs on Sonnet at medium effort, with a limit of 30 turns.
 Claude and Copilot security reviewers get web tools for CVE checks.
 The Grok security reviewer lists `web_search` and `web_fetch`.
@@ -481,20 +462,17 @@ research. They scale the number of explorers to the task. After research,
 `my-plan` explores only the gaps. Each harness that installs the explorer gives
 it read, search, and shell tools, and web tools when the harness has them.
 Explorer profiles omit native edit tools or restrict edit permissions. It is
-read-only by instruction on Claude, OpenCode, Copilot, and Grok. The Grok
+read-only by instruction on Claude, Copilot, and Grok. The Grok
 explorer profile disables MCP access. Grok `web_fetch`, used by the explorer,
 the checker, and the security reviewer, works only when `features.web_fetch`
 is on.
 
 The same adapters install `_my-drafter`, `_my-editor`, and `_my-checker`.
 The drafter can edit and has no shell. The editor can read and search the
-supplied draft. It has no edit tool, no shell, and no web tools. OpenCode
-denies `edit`, `shell`, `webfetch`, `websearch`, and `subagent` for it. Claude and Grok checkers can open a
-cited URL and have no web search. Copilot's checker has `execute` and
-`web`, which covers search and fetch. OpenCode's checker allows
-`webfetch` and shell and does not deny web search, so search stays
-allowed. Grok disables MCP on all three. These limits are not a filesystem
-sandbox.
+supplied draft. It has no edit tool, no shell, and no web tools. Claude and
+Grok checkers can open a cited URL and have no web search. Copilot's checker has
+`execute` and `web`, which covers search and fetch. Grok disables MCP on all
+three. These limits are not a filesystem sandbox.
 
 `my-plan` hands off a `## Plan` block in the conversation and saves it as a
 [plan file](.agents/references/orchestration.md#plan-file) in the Git
@@ -633,33 +611,37 @@ template, or tracked Grok default changes. The rerun regenerates native
 outputs and the manual export. It adds missing Grok keys. A Grok key that
 is already set stays, including an old default.
 
-Claude and OpenCode JSON settings are deep-merged with machine-local files.
-Local keys win; local arrays replace default arrays. Existing real settings
-are captured on first installation. A local deny list that leaves out a
-tracked Claude deny rule gets a warning.
+The same is true for old Grok rules. The installer does not remove a `deny` or
+`ask` rule from `$GROK_HOME/config.toml` (default `~/.grok/config.toml`). To
+drop the old tracked rules, delete these lines:
 
-Claude lists under `sandbox`, such as `excludedCommands` and
-`network.allowedDomains`, are the exception. The result holds the repo entries
-first, then the local entries that the repo does not have. A local file can add
-entries to these lists. It cannot remove a repo default.
+- These entries in the `deny` list under `[permission]`. Keep the entries that
+  you added.
+  - `"Read(**/.env)"` and `"Read(**/.env.*)"`
+  - `"Read(secrets/**)"` and `"Read(**/credentials.json)"`
+  - `"Read(**/*.pem)"` and `"Read(**/*.key)"`
+  - `"Read(**/id_rsa)"` and `"Read(**/id_ed25519)"`
+  - `"Read(**/.ssh/**)"` and `"Read(**/.aws/credentials)"`
+- The `"Bash(rm -rf)"`, `"Bash(rm -rf *)"`, `"Bash(rm -fr)"`, and
+  `"Bash(rm -fr *)"` lines in the `ask` list.
+
+Claude JSON settings are deep-merged with a machine-local file.
+Local keys win; local arrays replace default arrays. Existing real settings
+are captured on first installation.
 
 An app can also write to its settings file, for example when you change the
 model or turn on a plugin. The installer keeps a copy of the last file it
-wrote (`settings.generated.json`, `opencode.generated.json`). On the next run
+wrote (`settings.generated.json`). On the next run
 it compares the two and moves each change into the machine-local file. If you
 changed the same key in both places, the machine-local file wins. If you
 removed a tracked default in the app, the default returns and the installer
-names it. A `sandbox` list is compared entry by entry, so changes from both
-places combine, and only your own entries move into the machine-local file. The
-first run after this feature has no copy to compare. It names each value it
-replaces, and the old file stays as a `.bak`. A preview shows the same
-warnings.
+names it. The first run after this feature has no copy to compare. It names
+each value it replaces, and the old file stays as a `.bak`. A preview shows the
+same warnings.
 
 To change a setting by hand, edit
 `$CLAUDE_CONFIG_DIR/settings.local.json` (default
-`~/.claude/settings.local.json`) or
-`$XDG_CONFIG_HOME/opencode/opencode.local.json` (default
-`~/.config/opencode/opencode.local.json`), then rerun the installer.
+`~/.claude/settings.local.json`), then rerun the installer.
 
 Grok keeps existing values, including an explicit `agents = true`.
 That value, or `GROK_CLAUDE_AGENTS_ENABLED=true`, can restore duplicate Claude
@@ -679,7 +661,6 @@ Global instruction overrides are appended from these machine-local files:
 | CLI           | Local instruction file                                    |
 | ------------- | --------------------------------------------------------- |
 | Claude Code   | `~/.claude/CLAUDE.local.md`                               |
-| OpenCode      | `~/.config/opencode/AGENTS.local.md`                      |
 | Copilot CLI   | `~/.copilot/copilot-instructions.local.md`                |
 | Grok Build    | `~/.grok/AGENTS.local.md`                                 |
 
@@ -715,7 +696,8 @@ This cleanup keeps every other link and file.
 
 Existing shell aliases are unchanged: `cld` runs
 `claude --dangerously-skip-permissions`; `cldc` continues a session; `cldr`
-selects one to resume. None of these aliases disable a sandbox.
+selects one to resume. The Claude settings turn the sandbox off, with or
+without these aliases.
 
 ### Manual loading for other tools
 
@@ -762,12 +744,9 @@ instructions contain one rules body and one persona when the Claude adapter
 is also installed. The check covers the default home and a custom
 `GROK_HOME`. The installed config sets `[compat.claude] agents = false`, and
 the check repeats with `GROK_CLAUDE_AGENTS_ENABLED=false`. The installed
-sandbox profile is `off`. If Grok refuses startup
-because it cannot enforce a deny list, the test checks that error, then
-retries discovery with `--sandbox off`. The native check also discovers the
-secret-read rules. Actual sandbox enforcement and Grok specialist execution
-remain unverified. Interactive Claude discovery remains unverified. The
-suite does not launch OpenCode or Copilot.
+sandbox profile is `off`. The native check also discovers the ask rules. Actual
+Grok specialist execution remains unverified. Interactive Claude discovery remains unverified. The
+suite does not launch Copilot.
 
 ## File layout
 
@@ -788,7 +767,6 @@ dotfiles/
 ├── .zsh_plugins.txt    # Antidote plugin list
 ├── .agents/            # Canonical rules, skills, persona, references, and roles
 ├── .claude/            # Native settings, statusline, issue runner, and templates
-├── .opencode/          # Native settings and metadata templates
 ├── .copilot/agents/    # Native specialist metadata
 ├── .grok/              # Native defaults, statusline, and templates
 └── tests/              # Installer and issue runner checks

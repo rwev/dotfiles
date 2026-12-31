@@ -78,7 +78,7 @@ class CliTests(unittest.TestCase):
 
     def test_bad_harness_lists(self):
         for args, message in [
-            (('--harnesses=bad',), 'Unknown harness: bad (valid: claude, opencode, copilot, grok, none)'),
+            (('--harnesses=bad',), 'Unknown harness: bad (valid: claude, copilot, grok, none)'),
             (('--harnesses=claude,,grok',), 'Invalid harness list: claude,,grok'),
             (('--harnesses=,grok',), 'Invalid harness list: ,grok'),
             (('--harnesses=none,grok',), 'none must be used alone'),
@@ -235,7 +235,8 @@ class CliTests(unittest.TestCase):
         outside = self.home / 'outside'
         outside.mkdir()
         (self.home / '.config').symlink_to(outside)
-        result = self.run_installer('-n', '--agents', '--harnesses=opencode', code=1)
+        self.env['COPILOT_HOME'] = str(self.home / '.config/copilot')
+        result = self.run_installer('-n', '--agents', '--harnesses=copilot', code=1)
         self.assertIn('Refusing to write through directory symlink: ~/.config\n', result.stderr)
         self.assertNotIn('unbound variable', result.stderr)
 
