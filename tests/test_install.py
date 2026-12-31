@@ -79,7 +79,7 @@ class InstallerTests(unittest.TestCase):
         self.root = ROOT
 
     def install(self, *args, ok=True):
-        result = subprocess.run(['bash', str(self.root / 'install.sh'), '--agents-only', *args],
+        result = subprocess.run(['bash', str(self.root / 'install.sh'), '--agents', *args],
                                 env=self.env, capture_output=True, text=True)
         if ok:
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -93,7 +93,7 @@ class InstallerTests(unittest.TestCase):
                 for p in self.home.rglob('*')}
 
     def test_clean_and_idempotent(self):
-        self.install('--tools=claude,opencode,copilot')
+        self.install('--harnesses=claude,opencode,copilot')
         self.assertEqual(len(list((self.home / '.agents/skills').iterdir())), 17)
         for path in ['.claude/CLAUDE.md',
                      '.config/opencode/AGENTS.md', '.copilot/copilot-instructions.md']:
@@ -108,7 +108,7 @@ class InstallerTests(unittest.TestCase):
                 path = self.home / harness / 'agents' / ('_my-' + role + suffix)
                 self.assertIn('## Process', path.read_text())
         before = self.snapshot()
-        self.install('--tools=claude,opencode,copilot')
+        self.install('--harnesses=claude,opencode,copilot')
         self.assertEqual(before, self.snapshot())
         self.assertFalse((self.home / '.zshrc').exists())
         self.assertFalse((self.home / '.grok').exists())
@@ -138,7 +138,7 @@ class InstallerTests(unittest.TestCase):
             link.parent.mkdir(parents=True, exist_ok=True)
             link.symlink_to(ROOT / f'.agents/agents/{name}.md')
             links.append(link)
-        self.install('--tools=claude,opencode,copilot,grok')
+        self.install('--harnesses=claude,opencode,copilot,grok')
         for link in links:
             self.assertFalse(link.is_symlink())
         self.assertEqual(edited.read_text(), 'my own role\n')
@@ -148,14 +148,17 @@ class InstallerTests(unittest.TestCase):
             self.assertTrue(path.exists() or not path.is_symlink(), f'dangling: {path}')
 
     def test_targets_and_bad_args(self):
-        for arg in ['--bogus', '--tools=', '--tools=bad', '--tools=claude,', '--tools=universal,opencode']:
+        for arg in ['--bogus', '--harnesses=', '--harnesses=bad', '--harnesses=claude,', '--harnesses=none,opencode']:
             self.install(arg, ok=False)
             self.assertEqual(self.snapshot(), {})
         for tool in ['gemini', 'amp', 'codex', 'pi']:
-            result = self.install('--tools=claude,' + tool, ok=False)
-            self.assertEqual(result.stderr, f'Unknown tool: {tool}\n')
+            result = self.install('--harnesses=claude,' + tool, ok=False)
+            self.assertEqual(result.returncode, 2)
+            self.assertEqual(result.stderr,
+                             f'[error] Unknown harness: {tool} (valid: claude, opencode, copilot, grok, none)\n'
+                             'Run bash install.sh --help for options.\n')
             self.assertEqual(self.snapshot(), {})
-        self.install('--tools=universal')
+        self.install('--harnesses=none')
         self.assertTrue((self.home / '.agents/exports/default.md').exists())
         self.assertFalse((self.home / '.claude').exists())
 
@@ -164,7 +167,7 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(self.snapshot(), {})
         self.install()
         before = self.snapshot()
-        self.install('--dry-run', '--tools=opencode,copilot')
+        self.install('--dry-run', '--harnesses=opencode,copilot')
         self.assertEqual(before, self.snapshot())
 
     def test_agent_worktrees_are_ignored_once(self):
@@ -173,41 +176,40 @@ class InstallerTests(unittest.TestCase):
         self.assertFalse(ignore.exists())
         ignore.parent.mkdir(parents=True)
         ignore.write_text('*.local')
-        self.install('--tools=universal')
-        self.install('--tools=universal')
+        self.install('--harnesses=none')
+        self.install('--harnesses=none')
         self.assertEqual(ignore.read_text(), '*.local\n**/.claude/worktrees/\n')
 
     def test_harness_summary(self):
-        hint = 'List excluded harnesses in --tools to install them, e.g. --tools='
+        hint = 'Add them with --harnesses='
         for args, installed, excluded, example in [
             ((), 'Installed harnesses: claude, grok',
-             'Excluded harnesses: opencode, copilot', 'claude,grok,opencode'),
+             'opencode, copilot', 'claude,grok,opencode,copilot'),
             (('--dry-run',), 'Would install harnesses: claude, grok',
-             'Excluded harnesses: opencode, copilot', 'claude,grok,opencode'),
-            (('--tools=grok,opencode',), 'Installed harnesses: opencode, grok',
-             'Excluded harnesses: claude, copilot', 'opencode,grok,claude'),
-            (('--tools=claude,opencode,copilot',),
+             'opencode, copilot', 'claude,grok,opencode,copilot'),
+            (('--harnesses=grok,opencode',), 'Installed harnesses: opencode, grok',
+             'claude, copilot', 'opencode,grok,claude,copilot'),
+            (('--harnesses=claude,opencode,copilot',),
              'Installed harnesses: claude, opencode, copilot',
-             'Excluded harnesses: grok', 'claude,opencode,copilot,grok'),
-            (('--tools=universal',), 'Installed harnesses: none (shared layer only)',
-             'Excluded harnesses: claude, opencode, copilot, grok', 'claude'),
+             'grok', 'claude,opencode,copilot,grok'),
+            (('--harnesses=none',), 'Installed harnesses: none (shared layer only)',
+             'claude, opencode, copilot, grok', 'claude,opencode,copilot,grok'),
         ]:
             with self.subTest(args=args):
                 output = self.install(*args).stdout
-                self.assertEqual(output.count(installed + '\n'), 1)
-                self.assertEqual(output.count(excluded + '\n'), 1)
+                self.assertEqual(output.count(f'\n{installed}\n'), 1)
+                self.assertEqual(output.count(f'\nExcluded harnesses: {excluded}. {hint}{example}\n'), 1)
                 self.assertEqual(output.count(hint), 1)
-                self.assertIn(hint + example + '\n', output)
-        output = self.install('--tools=claude,opencode,copilot,grok').stdout
-        self.assertIn('Installed harnesses: claude, opencode, copilot, grok', output)
-        self.assertIn('Excluded harnesses: none', output)
+        output = self.install('--harnesses=claude,opencode,copilot,grok').stdout
+        self.assertIn('\nInstalled harnesses: claude, opencode, copilot, grok\n', output)
+        self.assertIn('\nExcluded harnesses: none\n', output)
         self.assertNotIn(hint, output)
 
     def test_custom_homes(self):
         for key, folder in [('CLAUDE_CONFIG_DIR', 'claude'),
                             ('COPILOT_HOME', 'copilot'), ('XDG_CONFIG_HOME', 'config')]:
             self.env[key] = str(self.home / folder)
-        self.install('--tools=claude,opencode,copilot')
+        self.install('--harnesses=claude,opencode,copilot')
         for path in ['claude/CLAUDE.md', 'copilot/copilot-instructions.md',
                      'config/opencode/AGENTS.md']:
             self.assertTrue((self.home / path).is_file(), path)
@@ -269,7 +271,7 @@ class InstallerTests(unittest.TestCase):
     def test_grok_custom_home(self):
         grok = self.home / 'custom grok'
         self.env['GROK_HOME'] = str(grok)
-        self.install('--tools=grok')
+        self.install('--harnesses=grok')
         self.assertTrue((grok / 'AGENTS.md').is_file())
         self.assertTrue((grok / 'agents/_my-reviewer.md').is_file())
         self.assertTrue((grok / 'config.toml').is_file())
@@ -285,7 +287,7 @@ class InstallerTests(unittest.TestCase):
             with self.subTest(initial=initial):
                 if initial is not None:
                     (grok / 'config.toml').write_text(initial)
-                self.install('--tools=grok')
+                self.install('--harnesses=grok')
                 config = tomllib.loads((grok / 'config.toml').read_text())
                 command = config['ui']['status_line']['command']
                 self.assertEqual(shlex.split(command), [str(grok / 'statusline.sh')])
@@ -295,19 +297,19 @@ class InstallerTests(unittest.TestCase):
                 self.assertEqual((result.returncode, result.stdout, result.stderr),
                                  (0, 'safe model', ''))
                 before = self.snapshot()
-                self.install('--tools=grok')
+                self.install('--harnesses=grok')
                 self.assertEqual(before, self.snapshot())
         (grok / 'config.toml').write_text('[ui.status_line]\ntype = "builtin"\ncommand = "local command"\n')
-        self.install('--tools=grok')
+        self.install('--harnesses=grok')
         self.assertEqual(tomllib.loads((grok / 'config.toml').read_text())['ui']['status_line'],
                          {'type': 'builtin', 'command': 'local command'})
 
     def test_grok_dry_run(self):
-        self.install('--tools=grok', '--dry-run')
+        self.install('--harnesses=grok', '--dry-run')
         self.assertEqual(self.snapshot(), {})
-        self.install('--tools=grok')
+        self.install('--harnesses=grok')
         before = self.snapshot()
-        self.install('--tools=grok', '--dry-run')
+        self.install('--harnesses=grok', '--dry-run')
         self.assertEqual(before, self.snapshot())
 
     def test_grok_preserves_local_instructions_config_and_runtime(self):
@@ -324,7 +326,7 @@ class InstallerTests(unittest.TestCase):
             runtime[target] = target.read_bytes()
         config = 'model = "local-choice"\n[compat.claude]\nagents = true\nskills = false\n'
         (grok / 'config.toml').write_text(config)
-        self.install('--tools=claude,grok')
+        self.install('--harnesses=claude,grok')
         self.assertEqual(tomllib.loads((grok / 'config.toml').read_text()),
                          grok_defaults_with(tomllib.loads(config)))
         instructions = (grok / 'AGENTS.md').read_text()
@@ -334,7 +336,7 @@ class InstallerTests(unittest.TestCase):
         for path, content in runtime.items():
             self.assertEqual(path.read_bytes(), content)
         before = self.snapshot()
-        self.install('--tools=claude,grok')
+        self.install('--harnesses=claude,grok')
         self.assertEqual(before, self.snapshot())
 
     def test_grok_adds_only_missing_defaults(self):
@@ -342,11 +344,11 @@ class InstallerTests(unittest.TestCase):
         grok.mkdir()
         config = 'model = "local-choice"\n[compat.claude]\nskills = false\nhooks = true\n[ui]\ntheme = "local"\n'
         (grok / 'config.toml').write_text(config)
-        self.install('--tools=grok')
+        self.install('--harnesses=grok')
         expected = grok_defaults_with(tomllib.loads(config))
         self.assertEqual(tomllib.loads((grok / 'config.toml').read_text()), expected)
         before = self.snapshot()
-        self.install('--tools=grok')
+        self.install('--harnesses=grok')
         self.assertEqual(before, self.snapshot())
 
     def test_grok_preserves_all_local_runtime_defaults(self):
@@ -371,10 +373,10 @@ class InstallerTests(unittest.TestCase):
             'ask = [', '  "Bash(local *)",', ']', '',
         ])
         (grok / 'config.toml').write_text(config)
-        self.install('--tools=grok')
+        self.install('--harnesses=grok')
         self.assertEqual((grok / 'config.toml').read_text(), config)
         before = self.snapshot()
-        self.install('--tools=grok')
+        self.install('--harnesses=grok')
         self.assertEqual(before, self.snapshot())
 
     def test_ask_rules_match_in_every_harness(self):
@@ -391,13 +393,13 @@ class InstallerTests(unittest.TestCase):
             self.assertIn(bare, ASK_COMMANDS)
 
     def test_claude_denies_reading_keys_in_the_home_folder(self):
-        self.install('--tools=claude')
+        self.install('--harnesses=claude')
         settings = json.loads((self.home / '.claude/settings.json').read_text())
         for rule in ['Read(~/.ssh/**)', 'Read(~/.aws/**)']:
             self.assertIn(rule, settings['permissions']['deny'])
 
     def test_claude_headless_run_settings(self):
-        self.install('--tools=claude')
+        self.install('--harnesses=claude')
         settings = json.loads((self.home / '.claude/settings.json').read_text())
         self.assertEqual(settings.get('env'), {'CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS': '1800000'})
         self.assertIs(settings['sandbox'].get('allowUnsandboxedCommands'), False)
@@ -408,11 +410,11 @@ class InstallerTests(unittest.TestCase):
         grok.mkdir()
         config = '[permission]\nallow = ["Bash(cargo test *)"]\n[ui]\ntheme = "local"\n'
         (grok / 'config.toml').write_text(config)
-        self.install('--tools=grok')
+        self.install('--harnesses=grok')
         self.assertEqual(tomllib.loads((grok / 'config.toml').read_text()),
                          grok_defaults_with(tomllib.loads(config)))
         before = self.snapshot()
-        self.install('--tools=grok')
+        self.install('--harnesses=grok')
         self.assertEqual(before, self.snapshot())
 
     def test_grok_preserves_alternate_runtime_syntax(self):
@@ -435,10 +437,10 @@ class InstallerTests(unittest.TestCase):
         for config in configs:
             with self.subTest(config=config):
                 (grok / 'config.toml').write_text(config)
-                self.install('--tools=grok')
+                self.install('--harnesses=grok')
                 self.assertEqual((grok / 'config.toml').read_text(), config)
                 before = self.snapshot()
-                self.install('--tools=grok')
+                self.install('--harnesses=grok')
                 self.assertEqual(before, self.snapshot())
 
     def test_grok_preserves_multiline_strings_inside_arrays(self):
@@ -458,14 +460,14 @@ class InstallerTests(unittest.TestCase):
                         config.symlink_to(external)
                     else:
                         config.write_bytes(original)
-                    self.install('--tools=grok')
+                    self.install('--harnesses=grok')
                     self.assertEqual(config.read_bytes(), original)
                     self.assertEqual(config.is_symlink(), linked)
                     self.assertEqual(list(grok.glob('config.toml.bak*')), [])
                     if linked:
                         self.assertEqual(external.read_bytes(), original)
                     before = self.snapshot()
-                    self.install('--tools=grok')
+                    self.install('--harnesses=grok')
                     self.assertEqual(before, self.snapshot())
 
     def test_toml_default_preserves_literal_paths(self):
@@ -511,11 +513,11 @@ class InstallerTests(unittest.TestCase):
                        '[compat.claude]\n"agents" = true\n']:
             with self.subTest(config=config):
                 (grok / 'config.toml').write_text(config)
-                self.install('--tools=grok')
+                self.install('--harnesses=grok')
                 self.assertEqual((grok / 'config.toml').read_text(), config)
                 self.assertEqual(tomllib.loads(config)['compat']['claude']['agents'], True)
                 before = self.snapshot()
-                self.install('--tools=grok')
+                self.install('--harnesses=grok')
                 self.assertEqual(before, self.snapshot())
 
     def test_grok_escaped_config_names_preserve_symlink(self):
@@ -526,13 +528,13 @@ class InstallerTests(unittest.TestCase):
         external.write_text(original)
         config = grok / 'config.toml'
         config.symlink_to(external)
-        self.install('--tools=grok')
+        self.install('--harnesses=grok')
         self.assertTrue(config.is_symlink())
         self.assertEqual(external.read_text(), original)
         self.assertEqual(config.read_text(), original)
         self.assertEqual(list(grok.glob('config.toml.bak*')), [])
         before = self.snapshot()
-        self.install('--tools=grok')
+        self.install('--harnesses=grok')
         self.assertEqual(before, self.snapshot())
 
     def test_grok_config_symlink_preserves_external_content(self):
@@ -543,7 +545,7 @@ class InstallerTests(unittest.TestCase):
         external.write_text(original)
         config = grok / 'config.toml'
         config.symlink_to(external)
-        self.install('--tools=grok')
+        self.install('--harnesses=grok')
         self.assertEqual(external.read_text(), original)
         self.assertFalse(config.is_symlink())
         self.assertTrue((grok / 'config.toml.bak').is_symlink())
@@ -553,7 +555,7 @@ class InstallerTests(unittest.TestCase):
         external.write_text(original)
         config.unlink()
         config.symlink_to(external)
-        self.install('--tools=grok')
+        self.install('--harnesses=grok')
         self.assertTrue(config.is_symlink())
         self.assertEqual(external.read_text(), original)
 
@@ -563,13 +565,13 @@ class InstallerTests(unittest.TestCase):
         (outside / 'sentinel').write_text('untouched\n')
         grok = self.home / '.grok'
         grok.symlink_to(outside)
-        result = self.install('--tools=grok', ok=False)
+        result = self.install('--harnesses=grok', ok=False)
         self.assertIn('Refusing to write through directory symlink', result.stderr)
         self.assertEqual({p.name for p in outside.iterdir()}, {'sentinel'})
         grok.unlink()
         grok.mkdir()
         (grok / 'agents').symlink_to(outside)
-        result = self.install('--tools=grok', ok=False)
+        result = self.install('--harnesses=grok', ok=False)
         self.assertIn('Refusing to write through directory symlink', result.stderr)
         self.assertEqual({p.name for p in outside.iterdir()}, {'sentinel'})
         self.assertEqual((outside / 'sentinel').read_text(), 'untouched\n')
@@ -582,7 +584,7 @@ class InstallerTests(unittest.TestCase):
             with self.subTest(custom_home=custom):
                 if custom:
                     self.env['GROK_HOME'] = str(self.home / 'custom grok')
-                self.install('--tools=claude,grok')
+                self.install('--harnesses=claude,grok')
                 env = {k: v for k, v in self.env.items() if not k.startswith('GROK_')}
                 if custom:
                     env['GROK_HOME'] = self.env['GROK_HOME']
@@ -646,7 +648,7 @@ class InstallerTests(unittest.TestCase):
         (claude / 'skills').symlink_to(ROOT / '.claude/skills')
         (claude / 'agents').symlink_to(ROOT / '.claude/agents')
         (claude / 'output-styles').symlink_to(ROOT / '.claude/output-styles')
-        self.install('--tools=claude,opencode,copilot')
+        self.install('--harnesses=claude,opencode,copilot')
         self.assertTrue((claude / 'skills').is_dir())
         self.assertFalse((claude / 'skills').is_symlink())
         text = (copilot / 'copilot-instructions.md').read_text()
@@ -658,7 +660,7 @@ class InstallerTests(unittest.TestCase):
         settings = json.loads((opencode / 'opencode.json').read_text())
         self.assertEqual(settings['instructions'], ['~/.agents/personas/my-humble-servant.md', 'extra.md'])
         before = self.snapshot()
-        self.install('--tools=claude,opencode,copilot')
+        self.install('--harnesses=claude,opencode,copilot')
         self.assertEqual(before, self.snapshot())
 
     def test_unmanaged_links_and_invalid_json(self):
@@ -709,13 +711,13 @@ class InstallerTests(unittest.TestCase):
             dest = self.home / ('.config/opencode' if harness == '.opencode' else harness) / folder
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.symlink_to(legacy)
-        self.install('--tools=claude,opencode,copilot')
+        self.install('--harnesses=claude,opencode,copilot')
         self.assertEqual((self.home / '.claude/skills/synced/runtime.txt').read_text(), 'runtime skill')
         for path in ['.claude/agents', '.claude/output-styles', '.config/opencode/agents']:
             self.assertEqual((self.home / path / 'custom.md').read_text(), 'custom runtime')
         self.assertEqual((fixture / '.claude/skills/synced/runtime.txt').read_text(), 'runtime skill')
         before = self.snapshot()
-        self.install('--tools=claude,opencode,copilot')
+        self.install('--harnesses=claude,opencode,copilot')
         self.assertEqual(before, self.snapshot())
 
     def test_failed_generated_render_keeps_existing_output(self):
@@ -730,7 +732,7 @@ class InstallerTests(unittest.TestCase):
         export.parent.mkdir(parents=True)
         export.write_text('custom export\n')
 
-        self.install('--tools=universal', ok=False)
+        self.install('--harnesses=none', ok=False)
         self.assertEqual(export.read_text(), 'custom export\n')
         self.assertEqual(list(export.parent.glob('default.md.bak*')), [])
         self.assertEqual(list(export.parent.glob('default.md.tmp.*')), [])
@@ -748,7 +750,7 @@ class InstallerTests(unittest.TestCase):
         settings.parent.mkdir()
         settings.write_text('custom settings\n')
 
-        self.install('--tools=claude', ok=False)
+        self.install('--harnesses=claude', ok=False)
         self.assertEqual(settings.read_text(), 'custom settings\n')
         self.assertEqual(list(settings.parent.glob('settings.json.bak*')), [])
         self.assertEqual(list(settings.parent.glob('settings.json.tmp.*')), [])
@@ -769,7 +771,7 @@ class InstallerTests(unittest.TestCase):
         for content in ['null', '[]', '{}\n{}']:
             with self.subTest(content=content):
                 (fixture / '.claude/settings.json').write_text(content)
-                self.install('--tools=claude', ok=False)
+                self.install('--harnesses=claude', ok=False)
                 self.assertEqual(settings.read_text(), '{"custom":true}\n')
                 self.assertEqual(list(settings.parent.glob('settings.json.bak*')), [])
                 self.assertEqual(list(settings.parent.glob('settings.json.tmp.*')), [])
@@ -781,7 +783,7 @@ class InstallerTests(unittest.TestCase):
         local = directory / 'opencode.local.json'
         local.write_text(json.dumps({'instructions': ['extra.md', '~/.claude/output-styles/my-humble-servant.md'],
                                      'permission': {'read': {'custom': 'allow'}}, 'model': 'keep'}))
-        self.install('--tools=opencode')
+        self.install('--harnesses=opencode')
         self.assertEqual(json.loads(local.read_text())['instructions'],
                          ['extra.md', '~/.agents/personas/my-humble-servant.md'])
         config = json.loads((directory / 'opencode.json').read_text())
@@ -789,7 +791,7 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(config['permission']['read']['custom'], 'allow')
         self.assertFalse((self.home / '.claude').exists())
         before = self.snapshot()
-        self.install('--tools=opencode')
+        self.install('--harnesses=opencode')
         self.assertEqual(before, self.snapshot())
 
     def test_generated_agent_symlink_backup_rotates(self):
@@ -803,7 +805,7 @@ class InstallerTests(unittest.TestCase):
         agent.symlink_to(outside / 'agent.md')
         backup = agents / '_my-reviewer.agent.md.bak'
         backup.write_text('previous')
-        self.install('--tools=copilot')
+        self.install('--harnesses=copilot')
         self.assertEqual((outside / 'agent.md').read_text(), 'name = "custom"\n')
         self.assertEqual(backup.read_text(), 'previous')
         rotated = agents / '_my-reviewer.agent.md.bak.1'
@@ -816,17 +818,17 @@ class InstallerTests(unittest.TestCase):
         references = self.home / '.agents/references'
         references.mkdir(parents=True)
         (references / 'orchestration.md').write_text('custom\n')
-        self.install('--tools=universal')
+        self.install('--harnesses=none')
         self.assertTrue(references.is_symlink())
         self.assertEqual(os.readlink(references), str(ROOT / '.agents/references'))
         self.assertTrue((references / 'orchestration.md').is_file())
         self.assertEqual((self.home / '.agents/references.bak/orchestration.md').read_text(), 'custom\n')
         before = self.snapshot()
-        self.install('--tools=universal')
+        self.install('--harnesses=none')
         self.assertEqual(before, self.snapshot())
 
     def test_harness_agent_metadata(self):
-        self.install('--tools=claude,opencode,copilot,grok')
+        self.install('--harnesses=claude,opencode,copilot,grok')
 
         def frontmatter(path):
             header = path.read_text().split('---', 2)[1]
@@ -950,16 +952,16 @@ class InstallerTests(unittest.TestCase):
         (directory / 'settings.json').write_text('{"model":"old model","custom":true}')
         (directory / 'settings.local.json').write_text('{"model":"override"}')
         (directory / 'settings.json.bak').write_text('prior backup')
-        self.install('--tools=claude')
+        self.install('--harnesses=claude')
         self.assertEqual((directory / 'settings.json.bak').read_text(), 'prior backup')
         self.assertEqual(json.loads((directory / 'settings.json.bak.1').read_text())['custom'], True)
         self.assertEqual(json.loads((directory / 'settings.json').read_text())['model'], 'override')
         before = self.snapshot()
-        self.install('--tools=claude')
+        self.install('--harnesses=claude')
         self.assertEqual(before, self.snapshot())
 
     def test_app_changes_survive_a_rerun(self):
-        self.install('--tools=claude')
+        self.install('--harnesses=claude')
         directory = self.home / '.claude'
         live, local = directory / 'settings.json', directory / 'settings.local.json'
         settings = json.loads(live.read_text())
@@ -967,61 +969,61 @@ class InstallerTests(unittest.TestCase):
         settings['sandbox']['enabled'] = False
         settings['permissions']['allow'] = ['Bash(ls)']
         live.write_text(json.dumps(settings))
-        result = self.install('--tools=claude')
+        result = self.install('--harnesses=claude')
         self.assertIn('Keeping settings changed in the app', result.stdout)
         self.assertEqual(json.loads(live.read_text()), settings)
         self.assertEqual(json.loads(local.read_text()), {
             'model': 'sonnet', 'fastMode': True, 'enabledPlugins': {'name@market': True},
             'sandbox': {'enabled': False}, 'permissions': {'allow': ['Bash(ls)']}})
         before = self.snapshot()
-        self.install('--tools=claude')
+        self.install('--harnesses=claude')
         self.assertEqual(before, self.snapshot())
 
     def test_changed_default_still_arrives_beside_an_app_change(self):
         fixture = Path(self.tmp.name) / 'repo'
         shutil.copytree(ROOT, fixture, ignore=shutil.ignore_patterns('.git', 'tests'))
         self.root = fixture
-        self.install('--tools=claude')
+        self.install('--harnesses=claude')
         live = self.home / '.claude/settings.json'
         live.write_text(json.dumps({**json.loads(live.read_text()), 'model': 'sonnet'}))
         tracked = fixture / '.claude/settings.json'
         tracked.write_text(json.dumps({**json.loads(tracked.read_text()), 'cleanupPeriodDays': 7}))
-        self.install('--tools=claude')
+        self.install('--harnesses=claude')
         settings = json.loads(live.read_text())
         self.assertEqual((settings['model'], settings['cleanupPeriodDays']), ('sonnet', 7))
 
     def test_keys_removed_in_the_app(self):
-        self.install('--tools=claude')
+        self.install('--harnesses=claude')
         directory = self.home / '.claude'
         live, local = directory / 'settings.json', directory / 'settings.local.json'
         local.write_text('{"fastMode":true}')
-        self.install('--tools=claude')
+        self.install('--harnesses=claude')
         settings = json.loads(live.read_text())
         del settings['fastMode'], settings['theme']
         live.write_text(json.dumps(settings))
-        result = self.install('--tools=claude')
+        result = self.install('--harnesses=claude')
         self.assertEqual(json.loads(local.read_text()), {})
         self.assertNotIn('fastMode', json.loads(live.read_text()))
         self.assertEqual(json.loads(live.read_text())['theme'], 'dark')
         self.assertIn('this repo sets them again: theme\n', result.stdout)
 
     def test_local_edit_wins_over_an_app_change_to_the_same_key(self):
-        self.install('--tools=claude')
+        self.install('--harnesses=claude')
         directory = self.home / '.claude'
         live = directory / 'settings.json'
         live.write_text(json.dumps({**json.loads(live.read_text()), 'model': 'app'}))
         (directory / 'settings.local.json').write_text('{"model":"local"}')
-        self.install('--tools=claude')
+        self.install('--harnesses=claude')
         self.assertEqual(json.loads(live.read_text())['model'], 'local')
 
     def test_first_run_without_a_generated_copy_names_replaced_values(self):
-        self.install('--tools=claude')
+        self.install('--harnesses=claude')
         directory = self.home / '.claude'
         (directory / 'settings.generated.json').unlink()
         live = directory / 'settings.json'
         live.write_text(json.dumps({**json.loads(live.read_text()), 'model': 'private-value'}))
-        result = self.install('--tools=claude')
-        self.assertIn(f'Replacing these values in {live}: model.', result.stdout)
+        result = self.install('--harnesses=claude')
+        self.assertIn('Replacing these values in ~/.claude/settings.json: model.', result.stdout)
         self.assertNotIn('private-value', result.stdout)
         self.assertEqual(json.loads((directory / 'settings.json.bak').read_text())['model'], 'private-value')
 
@@ -1029,7 +1031,7 @@ class InstallerTests(unittest.TestCase):
         directory = self.home / '.claude'
         directory.mkdir()
         (directory / 'settings.local.json').write_text('{"permissions":{"deny":["Read(./.env)"]}}')
-        result = self.install('--tools=claude')
+        result = self.install('--harnesses=claude')
         warning = next(line for line in result.stdout.splitlines() if 'leaves out' in line)
         self.assertIn('Read(~/.ssh/**)', warning)
         self.assertNotIn('Read(./.env),', warning)
@@ -1038,11 +1040,11 @@ class InstallerTests(unittest.TestCase):
         directory = self.home / '.claude'
         directory.mkdir()
         (directory / 'settings.local.json').write_text('{"statusLine":{"command":"custom-command"}}')
-        self.install('--tools=claude,copilot')
+        self.install('--harnesses=claude,copilot')
         settings = json.loads((directory / 'settings.json').read_text())
         self.assertEqual(settings['statusLine']['command'], 'custom-command')
         self.assertFalse((directory / 'CLAUDE.local.md').exists())
-        self.install('--tools=claude,copilot')
+        self.install('--harnesses=claude,copilot')
         self.assertFalse((directory / 'CLAUDE.local.md').exists())
         for source in (ROOT / '.agents/skills').glob('my-*/SKILL.md'):
             text = source.read_text()
@@ -1076,8 +1078,8 @@ class InstallerTests(unittest.TestCase):
                 self.assertIn('"execute"', text)
 
     def test_help_flag(self):
-        flags = ['--everything', '--packages', '--pretty', '--zshrc', '--git', '--agents', '--shell',
-                 '--antidote', '--agents-only', '--tools=', '--dry-run', '--help']
+        flags = ['--all', '--packages', '--viewers', '--zshrc', '--gitconfig', '--agents', '--login-shell',
+                 '--antidote', '--harnesses=', '--dry-run', '-n,', '--verbose', '-v,', '--help']
         for flag in ['--help', '-h']:
             before = self.snapshot()
             result = subprocess.run(['bash', str(self.root / 'install.sh'), flag],
@@ -1086,10 +1088,12 @@ class InstallerTests(unittest.TestCase):
             self.assertIn('Usage:', result.stdout)
             for option in flags:
                 self.assertIn(option, result.stdout)
+            for option in ['--everything', '--pretty', '--agents-only', '--tools', 'universal']:
+                self.assertNotIn(option, result.stdout)
             self.assertEqual(self.snapshot(), before)
         result = subprocess.run(['bash', str(self.root / 'install.sh'), '--bogus'],
                                 env=self.env, capture_output=True, text=True)
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 2)
         self.assertIn('--help', result.stderr)
 
     def test_invalid_json_document_shapes(self):
@@ -1098,7 +1102,7 @@ class InstallerTests(unittest.TestCase):
         local = directory / 'settings.local.json'
         for content in ['[]', 'null', '{}\n{"model":"unexpected"}']:
             local.write_text(content)
-            self.install('--tools=claude')
+            self.install('--harnesses=claude')
             self.assertEqual(json.loads(local.read_text()), {})
             self.assertTrue(any(p.read_text() == content for p in directory.glob('settings.local.json.bak*')))
             self.assertEqual(json.loads((directory / 'settings.json').read_text())['model'], 'opusplan')
@@ -1108,18 +1112,19 @@ class InstallerTests(unittest.TestCase):
         outside.mkdir()
         (outside / 'untouched').write_text('keep')
         (self.home / '.config').symlink_to(outside)
-        self.install('--tools=opencode', ok=False)
+        self.install('--harnesses=opencode', ok=False)
         self.assertEqual(list(outside.iterdir()), [outside / 'untouched'])
         self.assertEqual((outside / 'untouched').read_text(), 'keep')
 
     def test_full_dry_run_respects_targets(self):
         self.env['SHELL'] = '/bin/zsh'
-        result = subprocess.run(['bash', str(self.root / 'install.sh'), '--dry-run', '--tools=universal'],
+        result = subprocess.run(['bash', str(self.root / 'install.sh'), '--dry-run', '--harnesses=none'],
                                 env=self.env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.snapshot(), {})
-        self.assertNotIn(str(self.home / '.claude'), result.stdout)
-        self.assertIn(str(self.home / '.agents'), result.stdout)
+        self.assertNotIn(str(self.home), result.stdout)
+        self.assertNotIn('~/.claude', result.stdout)
+        self.assertIn('~/.agents', result.stdout)
 
     def test_full_dry_run_without_zsh(self):
         commands = Path(self.tmp.name) / 'commands'
@@ -1128,10 +1133,10 @@ class InstallerTests(unittest.TestCase):
             (commands / name).symlink_to('/usr/bin/true' if name == 'apt-get' else shutil.which(name))
         self.env['PATH'] = str(commands)
         self.env['SHELL'] = '/bin/bash'
-        result = subprocess.run(['/bin/bash', str(self.root / 'install.sh'), '--dry-run', '--tools=universal'],
+        result = subprocess.run(['/bin/bash', str(self.root / 'install.sh'), '--dry-run', '--harnesses=none'],
                                 env=self.env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn('Changing default shell to zsh', result.stdout)
+        self.assertIn('would update  default shell (zsh, after installation)', result.stdout)
         self.assertIn('Dry run complete.', result.stdout)
         self.assertEqual(self.snapshot(), {})
 
@@ -1150,12 +1155,12 @@ class InstallerTests(unittest.TestCase):
                                         env=self.env, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertIn('jq is missing', result.stdout)
-                self.assertIn('Installing antidote plugin manager', result.stdout)
+                self.assertIn('would create  ~/.local/share/antidote', result.stdout)
                 self.assertIn('Nothing changed.', result.stdout)
                 self.assertEqual(self.snapshot(), {})
-        result = subprocess.run(['/bin/bash', str(self.root / 'install.sh'), '--agents-only'],
+        result = subprocess.run(['/bin/bash', str(self.root / 'install.sh'), '--agents'],
                                 env=self.env, capture_output=True, text=True)
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
         self.assertIn('jq is required', result.stderr)
         self.assertEqual(self.snapshot(), {})
 
@@ -1168,7 +1173,7 @@ class InstallerTests(unittest.TestCase):
         brew.chmod(0o755)
         self.env['PATH'] = str(commands)
         result = subprocess.run(['/bin/bash', '-c',
-                                 'source "$1" --agents-only; select_package_manager; install_pretty_print_tools',
+                                 'source "$1" --agents; select_package_manager; install_pretty_print_tools',
                                  'bash', str(ROOT / 'install.sh')], env=self.env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('Failed to install bat', result.stdout)
@@ -1185,7 +1190,7 @@ class InstallerTests(unittest.TestCase):
         self.env['PATH'] = str(commands)
         self.env['CALLS'] = str(calls)
         result = subprocess.run(['/bin/bash', '-c',
-                                 'source "$1" --agents-only; select_package_manager; install_packages',
+                                 'source "$1" --agents; select_package_manager; install_packages',
                                  'bash', str(ROOT / 'install.sh')], env=self.env, capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('brew install failed', result.stderr)
@@ -1207,7 +1212,7 @@ class InstallerTests(unittest.TestCase):
         self.env['PATH'] = str(commands)
         self.env['CALLS'] = str(calls)
         result = subprocess.run(['/bin/bash', '-c',
-                                 'source "$1" --agents-only; select_package_manager; install_pretty_print_tools',
+                                 'source "$1" --agents; select_package_manager; install_pretty_print_tools',
                                  'bash', str(ROOT / 'install.sh')], env=self.env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(calls.read_text(), 'snap install glow\n')
@@ -1224,7 +1229,7 @@ class InstallerTests(unittest.TestCase):
         own_skill = self.home / '.agents/skills/my-test'
         own_skill.mkdir()
         (own_skill / 'SKILL.md').write_text('custom same-name skill')
-        self.install('--tools=claude,opencode,copilot,grok')
+        self.install('--harnesses=claude,opencode,copilot,grok')
         for target, content in files.items():
             self.assertEqual(target.read_bytes(), content)
         self.assertEqual((self.home / '.agents/backups/skills/my-test.bak/SKILL.md').read_text(),
@@ -1243,7 +1248,7 @@ class InstallerTests(unittest.TestCase):
         opencode.mkdir(parents=True)
         (opencode / 'agents').symlink_to(ROOT / '.opencode/agents')
         before = self.snapshot()
-        self.install('--dry-run', '--tools=claude,opencode,copilot')
+        self.install('--dry-run', '--harnesses=claude,opencode,copilot')
         self.assertEqual(before, self.snapshot())
 
     def test_repo_only_skill_is_not_installed(self):
@@ -1253,7 +1258,7 @@ class InstallerTests(unittest.TestCase):
         for dest in links:
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.symlink_to(source)
-        self.install('--tools=claude')
+        self.install('--harnesses=claude')
         for dest in links:
             self.assertFalse(dest.exists())
             self.assertFalse(dest.is_symlink())
@@ -1264,7 +1269,7 @@ class InstallerTests(unittest.TestCase):
         elsewhere = self.home / 'elsewhere'
         elsewhere.mkdir()
         links[0].symlink_to(elsewhere)
-        self.install('--tools=claude')
+        self.install('--harnesses=claude')
         self.assertTrue(links[0].is_symlink())
         self.assertEqual(os.readlink(links[0]), str(elsewhere))
 
@@ -1275,7 +1280,7 @@ class InstallerTests(unittest.TestCase):
         directory = self.home / '.claude/skills'
         directory.mkdir(parents=True)
         (directory / 'my-test').symlink_to(outside)
-        self.install('--tools=claude')
+        self.install('--harnesses=claude')
         backups = self.home / '.agents/backups/skills'
         backup = backups / 'my-test.bak'
         self.assertTrue(backup.is_symlink())
@@ -1303,19 +1308,19 @@ class InstallerTests(unittest.TestCase):
             'On first launch, antidote will clone all plugins (takes ~10s).',
             'Tip: ~/.zshrc is untracked — machine-specific lines (installer PATH appends, etc.) belong there.',
         ):
-            self.assertIn(line, result.stdout)
-        self.assertIn('Done.', result.stdout)
-        self.assertNotIn('Done! Agent configuration installed.', result.stdout)
+            self.assertIn(f'\n{line}\n', result.stdout)
+        self.assertTrue(result.stdout.endswith('\nDone.\n'))
+        self.assertNotIn('harnesses:', result.stdout)
 
     def test_git_module_only(self):
-        result = subprocess.run(['bash', str(self.root / 'install.sh'), '--git'],
+        result = subprocess.run(['bash', str(self.root / 'install.sh'), '--gitconfig'],
                                 env=self.env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual({p.name for p in self.home.iterdir()}, {'.gitconfig'})
         self.assertEqual((self.home / '.gitconfig').resolve(), self.root / '.gitconfig')
         self.assertFalse((self.home / '.zshrc').exists())
         self.assertFalse((self.home / '.agents').exists())
-        self.assertIn('Installed modules: git\n', result.stdout)
+        self.assertIn('Installed modules: gitconfig\n', result.stdout)
         self.assertIn('Done.', result.stdout)
         for line in (
             'Start a new zsh session to load everything.',
@@ -1325,7 +1330,7 @@ class InstallerTests(unittest.TestCase):
             self.assertNotIn(line, result.stdout)
 
     def test_zshrc_and_git_modules_use_run_order(self):
-        for args in (('--zshrc', '--git'), ('--git', '--zshrc')):
+        for args in (('--zshrc', '--gitconfig'), ('--gitconfig', '--zshrc')):
             with self.subTest(args=args):
                 shutil.rmtree(self.home)
                 self.home.mkdir()
@@ -1340,7 +1345,7 @@ class InstallerTests(unittest.TestCase):
                                  self.root / '.zsh_plugins.txt')
                 self.assertEqual((self.home / '.gitconfig').resolve(), self.root / '.gitconfig')
                 self.assertFalse((self.home / '.agents').exists())
-                self.assertIn('Installed modules: zshrc, git\n', result.stdout)
+                self.assertIn('Installed modules: zshrc, gitconfig\n', result.stdout)
 
     def test_agents_module_only(self):
         result = subprocess.run(['bash', str(self.root / 'install.sh'), '--agents'],
@@ -1349,30 +1354,33 @@ class InstallerTests(unittest.TestCase):
         self.assertTrue((self.home / '.agents').is_dir())
         self.assertFalse((self.home / '.zshrc').exists())
         self.assertIn('Installed modules: agents\n', result.stdout)
-        self.assertIn('Done! Agent configuration installed.', result.stdout)
+        self.assertIn('\nInstalled harnesses: claude, grok\n', result.stdout)
+        self.assertTrue(result.stdout.endswith('\nDone.\n'))
 
-    def test_agents_only_rejects_other_modules(self):
+    def test_agents_only_is_now_agents(self):
         result = subprocess.run(['bash', str(self.root / 'install.sh'), '--agents-only', '--zshrc'],
                                 env=self.env, capture_output=True, text=True)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(result.stderr, '--agents-only cannot be combined with other module flags\n')
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stderr, '[error] --agents-only is now --agents\n'
+                                        'Run bash install.sh --help for options.\n')
         self.assertEqual(self.snapshot(), {})
 
     def test_tools_requires_agents_module(self):
-        result = subprocess.run(['bash', str(self.root / 'install.sh'), '--zshrc', '--tools=grok'],
+        result = subprocess.run(['bash', str(self.root / 'install.sh'), '--zshrc', '--harnesses=grok'],
                                 env=self.env, capture_output=True, text=True)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(result.stderr, '--tools requires the agents module\n')
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stderr, '[error] --harnesses requires the agents module\n'
+                                        'Run bash install.sh --help for options.\n')
         self.assertEqual(self.snapshot(), {})
 
     def test_git_dry_run_previews_only_git(self):
-        result = subprocess.run(['bash', str(self.root / 'install.sh'), '--dry-run', '--git'],
+        result = subprocess.run(['bash', str(self.root / 'install.sh'), '--dry-run', '--gitconfig'],
                                 env=self.env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.snapshot(), {})
-        self.assertIn('Would install modules: git\n', result.stdout)
+        self.assertIn('Would install modules: gitconfig\n', result.stdout)
         self.assertIn('Dry run complete.', result.stdout)
-        self.assertNotIn('Changing default shell to zsh', result.stdout)
+        self.assertNotIn('default shell', result.stdout)
         self.assertNotIn('Done', result.stdout)
 
     def test_shell_dry_run_without_zsh(self):
@@ -1382,22 +1390,22 @@ class InstallerTests(unittest.TestCase):
             (commands / name).symlink_to('/usr/bin/true' if name == 'apt-get' else shutil.which(name))
         self.env['PATH'] = str(commands)
         self.env['SHELL'] = '/bin/bash'
-        result = subprocess.run(['/bin/bash', str(self.root / 'install.sh'), '--dry-run', '--shell'],
+        result = subprocess.run(['/bin/bash', str(self.root / 'install.sh'), '--dry-run', '--login-shell'],
                                 env=self.env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.snapshot(), {})
-        self.assertIn('Changing default shell to zsh', result.stdout)
-        self.assertIn('Would install modules: shell\n', result.stdout)
+        self.assertIn('would update  default shell (zsh, after installation)', result.stdout)
+        self.assertIn('Would install modules: login-shell\n', result.stdout)
 
     def test_duplicate_git_flag_links_once(self):
-        result = subprocess.run(['bash', str(self.root / 'install.sh'), '--git', '--git'],
+        result = subprocess.run(['bash', str(self.root / 'install.sh'), '--gitconfig', '--gitconfig'],
                                 env=self.env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(set(self.snapshot()), {'.gitconfig'})
         self.assertEqual(self.snapshot()['.gitconfig'][0], 'link')
         self.assertEqual((self.home / '.gitconfig').resolve(), self.root / '.gitconfig')
         self.assertFalse((self.home / '.gitconfig.bak').exists())
-        self.assertIn('Installed modules: git\n', result.stdout)
+        self.assertIn('Installed modules: gitconfig\n', result.stdout)
 
     def test_full_dry_run_lists_all_modules(self):
         result = subprocess.run(['bash', str(self.root / 'install.sh'), '--dry-run'],
@@ -1405,7 +1413,7 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.snapshot(), {})
         self.assertIn(
-            'Would install modules: packages, pretty, zshrc, git, agents, shell, antidote\n',
+            'Would install modules: packages, viewers, zshrc, gitconfig, agents, login-shell, antidote\n',
             result.stdout)
 
     def run_installer(self, *args):
@@ -1413,45 +1421,45 @@ class InstallerTests(unittest.TestCase):
                               env=self.env, capture_output=True, text=True)
 
     def test_bare_run_previews_all_modules(self):
-        for args in ((), ('--tools=claude',)):
+        for args, apply in [((), '--all'), (('--harnesses=claude',), '--all --harnesses=claude')]:
             with self.subTest(args=args):
                 result = self.run_installer(*args)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertEqual(self.snapshot(), {})
                 self.assertIn(
-                    'Would install modules: packages, pretty, zshrc, git, agents, shell, antidote\n',
+                    'Would install modules: packages, viewers, zshrc, gitconfig, agents, login-shell, antidote\n',
                     result.stdout)
-                self.assertIn('Nothing changed. Re-run with --everything', result.stdout)
+                self.assertTrue(result.stdout.endswith(
+                    f'\nDry run complete. Nothing changed. To apply: bash install.sh {apply}\n'))
 
     def test_everything_selects_all_modules_for_real(self):
         result = subprocess.run(['bash', '-c',
-                                 'source "$1" --everything; echo "$DRY_RUN $RUN_PACKAGES $RUN_PRETTY '
-                                 '$RUN_ZSHRC $RUN_GIT $RUN_AGENTS $RUN_SHELL $RUN_ANTIDOTE"',
+                                 'source "$1" --all; echo "$DRY_RUN $SELECTED_MODULES"',
                                  'bash', str(self.root / 'install.sh')],
                                 env=self.env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.split(), ['false'] + ['true'] * 7)
+        self.assertEqual(result.stdout.split(), ['false', 'packages', 'viewers', 'zshrc', 'gitconfig',
+                                                 'agents', 'login-shell', 'antidote'])
 
     def test_everything_dry_run_changes_nothing(self):
-        result = self.run_installer('--everything', '--dry-run', '--tools=grok')
+        result = self.run_installer('--all', '--dry-run', '--harnesses=grok')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.snapshot(), {})
         self.assertIn(
-            'Would install modules: packages, pretty, zshrc, git, agents, shell, antidote\n',
+            'Would install modules: packages, viewers, zshrc, gitconfig, agents, login-shell, antidote\n',
             result.stdout)
-        self.assertNotIn('Nothing changed. Re-run', result.stdout)
+        self.assertIn('To apply: bash install.sh --all --harnesses=grok\n', result.stdout)
 
     def test_everything_conflicts(self):
-        for args in (('--everything', '--git'), ('--zshrc', '--everything'),
-                     ('--everything', '--agents-only')):
+        for args in (('--all', '--gitconfig'), ('--zshrc', '--all'), ('--all', '--agents')):
             with self.subTest(args=args):
                 result = self.run_installer(*args)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn('--everything cannot be combined', result.stderr)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn('--all cannot be combined with module flags', result.stderr)
                 self.assertEqual(self.snapshot(), {})
 
     def test_agents_only_lists_agents_module(self):
-        result = subprocess.run(['bash', str(self.root / 'install.sh'), '--agents-only'],
+        result = subprocess.run(['bash', str(self.root / 'install.sh'), '--agents'],
                                 env=self.env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('Installed modules: agents\n', result.stdout)
@@ -1464,7 +1472,7 @@ class InstallerTests(unittest.TestCase):
                                 env=self.env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.snapshot(), {})
-        self.assertIn('Installing antidote plugin manager', result.stdout)
+        self.assertIn('would create  ~/.local/share/antidote (antidote plugin manager)\n', result.stdout)
         self.assertIn('Would install modules: antidote\n', result.stdout)
 
     def test_packages_dry_run_lists_missing_packages(self):
@@ -1478,7 +1486,8 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.snapshot(), {})
         self.assertIn('Would install modules: packages\n', result.stdout)
-        self.assertIn('Installing: zsh fzf git jq', result.stdout)
+        self.assertIn(''.join(f'  would add     {name} (apt-get)\n' for name in ['zsh', 'fzf', 'git', 'jq']),
+                      result.stdout)
 
 
 if __name__ == '__main__':
