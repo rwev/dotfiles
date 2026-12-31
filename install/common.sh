@@ -122,7 +122,7 @@ is_preview_migration() {
 below_install_root() {
   local root
   [[ "$1" != "${HOME%/}"/* ]] || return 0
-  for root in "$CLAUDE_DIR" "$COPILOT_DIR" "$OPENCODE_DIR" "$GROK_DIR"; do
+  for root in "$CLAUDE_DIR" "$COPILOT_DIR" "$GROK_DIR"; do
     [[ "$1" != "$root" && "$1" != "$root"/* ]] || return 0
   done
   return 1
@@ -166,7 +166,7 @@ ensure_directory() {
         case "$legacy" in
           "$DOTFILES_DIR/.claude/skills")
             [[ -d "$DOTFILES_DIR/.agents/skills/$name" ]] && continue ;;
-          "$DOTFILES_DIR/.claude/agents"|"$DOTFILES_DIR/.opencode/agents")
+          "$DOTFILES_DIR/.claude/agents")
             [[ -f "$DOTFILES_DIR/.agents/agents/$name" ]] && continue ;;
           "$DOTFILES_DIR/.claude/output-styles")
             [[ "$name" == my-humble-servant.md ]] && continue ;;

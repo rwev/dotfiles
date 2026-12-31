@@ -137,7 +137,6 @@ install_native_agents() {
   local harness="$1" dir="$2" src name dest template
   case "$harness" in
     claude) ensure_directory "$dir" "$DOTFILES_DIR/.claude/agents" ;;
-    opencode) ensure_directory "$dir" "$DOTFILES_DIR/.opencode/agents" ;;
     *) ensure_directory "$dir" ;;
   esac
   remove_retired_agents "$dir" || return
@@ -145,7 +144,7 @@ install_native_agents() {
     name="$(basename "$src" .md)"
     template=""
     case "$harness" in
-      claude|opencode|grok) dest="$dir/$name.md"; template="$DOTFILES_DIR/.$harness/templates/agents/$name.md" ;;
+      claude|grok) dest="$dir/$name.md"; template="$DOTFILES_DIR/.$harness/templates/agents/$name.md" ;;
       copilot) dest="$dir/$name.agent.md"; template="$DOTFILES_DIR/.copilot/agents/$name.agent.md" ;;
     esac
     install_generated_file "$dest" render_native_agent preserve_generated_destination "$template" "$src" "$template" || return
@@ -268,7 +267,7 @@ render_claude_style() {
 install_claude() {
   local dest="$CLAUDE_DIR/output-styles/my-humble-servant.md" template="$DOTFILES_DIR/.claude/templates/output-styles/my-humble-servant.md"
   ensure_directory "$CLAUDE_DIR"
-  merge_json_file "$DOTFILES_DIR/.claude/settings.json" "$CLAUDE_DIR/settings.json" "$CLAUDE_DIR/settings.local.json" claude
+  merge_json_file "$DOTFILES_DIR/.claude/settings.json" "$CLAUDE_DIR/settings.json" "$CLAUDE_DIR/settings.local.json"
   install_instructions "$CLAUDE_DIR/CLAUDE.md" false
   link_file "$DOTFILES_DIR/.claude/statusline.sh" "$CLAUDE_DIR/statusline.sh"
   link_file "$DOTFILES_DIR/.claude/claude-issue-runner.sh" "$CLAUDE_DIR/claude-issue-runner.sh"
@@ -278,13 +277,6 @@ install_claude() {
   install_native_agents claude "$CLAUDE_DIR/agents"
   ensure_directory "$CLAUDE_DIR/output-styles" "$DOTFILES_DIR/.claude/output-styles"
   install_generated_file "$dest" render_claude_style preserve_generated_destination "$template" "$template"
-}
-
-install_opencode() {
-  ensure_directory "$OPENCODE_DIR"
-  install_instructions "$OPENCODE_DIR/AGENTS.md" false
-  merge_json_file "$DOTFILES_DIR/.opencode/opencode.json" "$OPENCODE_DIR/opencode.json" "$OPENCODE_DIR/opencode.local.json" opencode
-  install_native_agents opencode "$OPENCODE_DIR/agents"
 }
 
 install_copilot() {
@@ -304,7 +296,7 @@ install_grok() {
 summarize_harnesses() {
   local tool installed="" excluded="" all
   local selected=" ${SELECTED_HARNESSES[*]+"${SELECTED_HARNESSES[*]}"} "
-  for tool in claude opencode copilot grok; do
+  for tool in claude copilot grok; do
     if [[ "$selected" == *" $tool "* ]]; then
       installed+="${installed:+, }$tool"
     else
@@ -330,7 +322,6 @@ install_agents() {
   for tool in ${SELECTED_HARNESSES[@]+"${SELECTED_HARNESSES[@]}"}; do
     case "$tool" in
       claude) install_claude ;;
-      opencode) install_opencode ;;
       copilot) install_copilot ;;
       grok) install_grok ;;
     esac
