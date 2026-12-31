@@ -4,9 +4,6 @@ set -euo pipefail
 
 WORKSPACE_DIR="${CLAUDE_WORKSPACE_DIR:-/workspace}"
 SESSIONS_DIR="${CLAUDE_SESSIONS_DIR:-/workspace/claude-sessions}"
-SKILL_DIR="$(dirname "$(realpath "$0")")/../.agents/skills/my-worktrees"
-CLEAN="$SKILL_DIR/clean.sh"
-. "$SKILL_DIR/git-lib.sh"
 
 usage() {
   cat <<'USAGE'
@@ -84,6 +81,16 @@ while [[ $# -gt 0 ]]; do
   esac
   shift 2
 done
+
+missing=""
+[[ $OSTYPE == linux* ]] || missing+=", Linux"
+(( BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 404 )) || missing+=", Bash 4.4 or newer"
+command -v flock > /dev/null || missing+=", flock"
+[[ -z "$missing" ]] || die "post-merge.sh runs only on Linux. Missing: ${missing#, }"
+
+SKILL_DIR="$(dirname "$(realpath "$0")")/../.agents/skills/my-worktrees"
+CLEAN="$SKILL_DIR/clean.sh"
+. "$SKILL_DIR/git-lib.sh"
 
 [[ -n "$REPO" && -n "$PR" ]] || { usage >&2; die "Give --repo and --pr"; }
 [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "Invalid repo: $REPO"

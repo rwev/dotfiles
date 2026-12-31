@@ -60,7 +60,6 @@ USAGE
 die() { printf '%s\n' "$*" >&2; exit 1; }
 
 HOLD="" REMIND="" DRY_RUN="" DRY_ROWS="" REPORTED=0 IDLE_PRINTED="" ALIVE=0
-declare -A WARNED=()
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -72,6 +71,14 @@ while [[ $# -gt 0 ]]; do
   esac
   shift
 done
+
+missing=""
+[[ $OSTYPE == linux* ]] || missing+=", Linux"
+(( BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 404 )) || missing+=", Bash 4.4 or newer"
+command -v flock > /dev/null || missing+=", flock"
+[[ -z "$missing" ]] || die "keepalive-check.sh runs only on Linux. Missing: ${missing#, }"
+
+declare -A WARNED=()
 [[ "$HOLD_SECONDS" =~ ^(0|[1-9][0-9]*)$ ]] || die "Invalid KEEPALIVE_HOLD_SECONDS: $HOLD_SECONDS"
 [[ "$POLL_SECONDS" =~ ^[1-9][0-9]*$ ]] || die "Invalid KEEPALIVE_POLL_SECONDS: $POLL_SECONDS"
 [[ -d "$SESSIONS_DIR" ]] || die "Sessions folder not found: $SESSIONS_DIR"
@@ -84,7 +91,7 @@ is_claude() {
     while [[ "${1-}" == -* ]]; do shift; done
     # An npm bin link is the script itself, so only the first non-option argument counts.
     if [[ "${1-}" != */claude ]]; then
-      while (( $# )) && [[ "$1" != */@anthropic-ai/claude-@(code|agent-sdk)/cli.@(js|mjs) ]]; do shift; done
+      while (( $# )) && [[ ! "$1" =~ /@anthropic-ai/claude-(code|agent-sdk)/cli\.(js|mjs)$ ]]; do shift; done
     fi
     (( $# )) || return 1
   elif [[ "${1##*/}" != claude && "$1" != */claude/versions/* ]]; then
@@ -117,7 +124,7 @@ is_work_script() {
     shift
     while [[ "${1-}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do shift; done
   fi
-  if [[ "${1-}" == ?(*/)@(sh|bash|dash|zsh|ksh) ]]; then
+  if [[ "${1-}" =~ (^|/)(sh|bash|dash|zsh|ksh)$ ]]; then
     shift
     # No -c (a command string), -n (a syntax check), or -s (commands from stdin).
     while [[ "${1-}" == [-+]* ]]; do

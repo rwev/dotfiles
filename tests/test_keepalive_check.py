@@ -6,6 +6,7 @@ from pathlib import Path
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -28,6 +29,7 @@ PATH="${PATH#*:}" exec flock "$@"
 '''
 
 
+@unittest.skipUnless(sys.platform.startswith('linux'), 'the keepalive check runs only on Linux')
 class KeepaliveCheckTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix='keepalive-check-')

@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -72,6 +73,7 @@ else:
 '''
 
 
+@unittest.skipUnless(sys.platform.startswith('linux'), 'the post-merge script runs only on Linux')
 class PostMergeTests(unittest.TestCase):
     default = 'main'
 

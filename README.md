@@ -639,7 +639,8 @@ Run it with `--help` for each option and environment variable.
 
 ### Driver scripts
 
-A driver bot also has these two scripts. They are for Linux only.
+A driver bot also has these two scripts. They are for Linux only. On another
+system, they and the runner exit `1` and name what is missing.
 
 ```bash
 ~/.claude/keepalive-check.sh [--hold] [--dry-run] [--remind]
