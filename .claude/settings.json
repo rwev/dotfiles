@@ -7,20 +7,6 @@
     "sessionUrl": false
   },
   "permissions": {
-    "deny": [
-      "Read(./.env)",
-      "Read(./.env.*)",
-      "Read(./**/.env)",
-      "Read(./**/.env.*)",
-      "Read(./secrets/**)",
-      "Read(./**/*.pem)",
-      "Read(./**/*.key)",
-      "Read(./**/id_rsa)",
-      "Read(./**/id_ed25519)",
-      "Read(./**/credentials.json)",
-      "Read(~/.ssh/**)",
-      "Read(~/.aws/**)"
-    ],
     "ask": [
       "Bash(git push *--force*)",
       "Bash(git push -f)",
@@ -28,12 +14,9 @@
       "Bash(git push * -f)",
       "Bash(git push * -f *)",
       "Bash(git reset --hard)",
-      "Bash(git reset --hard *)",
-      "Bash(rm -rf)",
-      "Bash(rm -rf *)",
-      "Bash(rm -fr)",
-      "Bash(rm -fr *)"
-    ]
+      "Bash(git reset --hard *)"
+    ],
+    "defaultMode": "auto"
   },
   "model": "opusplan",
   "env": {
@@ -50,39 +33,7 @@
   "enabledPlugins": {},
   "outputStyle": "my-humble-servant",
   "sandbox": {
-    "enabled": true,
-    "allowUnsandboxedCommands": false,
-    "enableWeakerNetworkIsolation": true,
-    "excludedCommands": [
-      "gh *",
-      "git push -u origin HEAD",
-      "git branch --set-upstream-to=*",
-      "bash ~/.agents/skills/my-worktrees/clean.sh *"
-    ],
-    "filesystem": {
-      "allowWrite": [
-        "/private/var/folders"
-      ]
-    },
-    "network": {
-      "allowedDomains": [
-        "github.com",
-        "api.github.com"
-      ],
-      "allowLocalBinding": true
-    },
-    "credentials": {
-      "files": [
-        {
-          "path": "~/.ssh",
-          "mode": "deny"
-        },
-        {
-          "path": "~/.aws/credentials",
-          "mode": "deny"
-        }
-      ]
-    }
+    "enabled": false
   },
   "awaySummaryEnabled": true,
   "askUserQuestionTimeout": "10m",

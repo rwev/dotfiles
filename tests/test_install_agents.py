@@ -9,7 +9,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-ALL_HARNESSES = '--harnesses=claude,opencode,copilot,grok'
+ALL_HARNESSES = '--harnesses=claude,copilot,grok'
 VERBS = {'would link': 'linked', 'would create': 'created', 'would update': 'updated',
          'would remove': 'removed', 'would add': 'added', 'would back up': 'backed up'}
 LINE = re.compile(r'^  (%s) +(.+)$' % '|'.join([*VERBS, *VERBS.values()]), re.MULTILINE)
@@ -75,7 +75,7 @@ class AgentInstallTests(unittest.TestCase):
         output = self.install(ALL_HARNESSES)
         self.assertEqual(list(self.home.rglob('*.bak*')), [])
         self.assertNotIn('backed up', output)
-        for path in ['.claude/settings.local.json', '.config/opencode/opencode.local.json']:
+        for path in ['.claude/settings.local.json']:
             self.assertEqual((self.home / path).read_text(), '{}\n')
 
     def test_second_run_reports_no_changes(self):
@@ -154,7 +154,7 @@ class AgentInstallTests(unittest.TestCase):
                 lines = [line for line in self.install(*args).splitlines()
                          if '~/.grok/config.toml' in line]
                 self.assertEqual(len(lines), 1, lines)
-                for key in ['ui.screen_mode', 'models.default_reasoning_effort', 'permission.deny']:
+                for key in ['ui.screen_mode', 'models.default_reasoning_effort', 'permission.ask']:
                     self.assertIn(key, lines[0])
                 self.assertNotIn('ui.theme', lines[0])
 

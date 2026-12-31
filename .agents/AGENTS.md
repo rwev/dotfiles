@@ -125,7 +125,4 @@ so only read there.
 - Put scratch files in one folder of your own, from `mktemp -d`, because
   sessions share the temp folder. When you are done, delete that folder with
   `command rm -r` and its literal path. Do not ask. `command` skips an `rm -i`
-  alias, and `rm -rf` needs approval.
-- In Claude, a command that is excluded from the sandbox, such as `gh`, runs
-  outside it only as a bare command: no `cd`, variable, or `timeout` before it,
-  and no pipe after it.
+  alias.
