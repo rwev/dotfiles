@@ -7,8 +7,8 @@ them. Add a token here before you use it.
 
 | Token                   | Meaning                                                    |
 | ----------------------- | ---------------------------------------------------------- |
-| `coordinator`           | The main agent. It spawns lanes, merges reports, commits.  |
-| `lane`                  | One subagent with one narrow scope in a fan-out.           |
+| `coordinator`           | An agent that runs skills: the main agent, or a [dispatched coordinator](~/.agents/references/orchestration.md#dispatched-coordinator). It spawns lanes, merges reports, commits. |
+| `lane`                  | A subagent that is not a `coordinator`. It has one narrow scope.            |
 | `chunk`                 | One drafted span of a document: the whole piece, or one section. |
 | `_my-explorer`          | Read-only research for one scoped question.                |
 | `_my-drafter`           | Writes one document from a brief, sources, and an outline. |
@@ -48,6 +48,9 @@ them for its job. A finding starts with `file:line`.
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `correctness`      | A `_my-reviewer` finding about logic, coverage, or secrets.                                                                            |
 | `clean code`       | A `_my-reviewer` finding that shrinks the diff.                                                                                        |
+| `filed`            | A `my-sweep` finding that is in an issue.                                                                                              |
+| `listed`           | A `my-sweep` finding that is reported with a reason and not filed.                                                                     |
+| `rejected`         | A `my-sweep` finding that is not a real problem.                                                                                       |
 
 ## Checks
 

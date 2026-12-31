@@ -8,8 +8,8 @@ override these defaults.
 
 - `_my-*` files are specialist agent roles. Dispatch them as native subagents.
 - `my-*` directories are skills. Invoke them as workflows.
-- `my-build`, `my-security`, `my-plan`, `my-research`, `my-review`, and
-  `my-write` need native subagents.
+- `my-build`, `my-security`, `my-plan`, `my-research`, `my-review`, `my-sweep`,
+  and `my-write` need native subagents.
 - As the coordinator, stop as unsupported when a required role or subagent
   is missing.
 - Do not replace independent review with self-review.
@@ -64,8 +64,9 @@ override these defaults.
 
 ## Worktree
 
-Work in a Git worktree, one per session. All sessions share the main checkout,
-so only read there.
+Work in a Git worktree, one per `coordinator`: the session, and each
+[dispatched coordinator](~/.agents/references/orchestration.md#dispatched-coordinator).
+All sessions share the main checkout, so only read there.
 
 - Read, answer questions, and plan in the main checkout. Make the worktree just
   before your first edit. An edit is anything that changes a file in the repo or
@@ -82,7 +83,7 @@ so only read there.
   ```
 
   With no remote, use `HEAD` as the last word. After this, use that folder for
-  every path and command, and give its path to each subagent.
+  every path and command, and give its path to each lane.
 - The worktree starts from the newest code on the remote. The main checkout can
   be older, so read a file again in the worktree before you edit it.
 - The worktree has no ignored files. Before the first build, install the

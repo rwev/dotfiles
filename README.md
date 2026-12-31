@@ -427,6 +427,7 @@ and makes no network requests. See
 | `my-research`          | Research a question and map the possibilities.                 |
 | `my-review`            | Review a diff with an independent reviewer.                    |
 | `my-security`          | Audit code with an independent reviewer.                       |
+| `my-sweep`             | Audit a codebase, file issues, and take each to a pull request. |
 | `my-test`              | Find and run the project's tests.                              |
 | `my-tidy`              | Clean the current diff without behavior changes.               |
 | `my-wip`               | Save work in a labeled stash.                                  |
@@ -486,6 +487,11 @@ you group. It picks the lightest route through these skills, and holds the run
 to one worktree and one pull request. A ticket that asks only for a report,
 comments, or issues ends without a pull request.
 
+`my-sweep` audits a codebase and files the findings that you pick as issues. It
+can also start from issues that exist. Each issue gets its own
+[dispatched coordinator](.agents/references/orchestration.md#dispatched-coordinator),
+which runs `my-pickup-ticket`. It merges only when you agree at the start.
+
 When no user can answer an important question, `my-research`, `my-plan`,
 `my-build`, and `my-pickup-ticket` stop before they build, and end with their
 questions. The rules are in
@@ -503,8 +509,8 @@ questions. The rules are in
 The rules are in [Task shape](.agents/references/orchestration.md#task-shape)
 and [Checks](.agents/references/orchestration.md#checks).
 
-`my-plan`, `my-research`, `my-build`, `my-security`, `my-review`, and
-`my-write` check required capabilities before work.
+`my-plan`, `my-research`, `my-build`, `my-security`, `my-review`, `my-sweep`,
+and `my-write` check required capabilities before work.
 They stop as unsupported when their required subagents or roles are absent.
 They do not replace independent review with self-review or sequential execution.
 
@@ -516,7 +522,7 @@ An earlier plan does not rule out this path. A request for a review or the
 full loop does. The final report and the pull request say that nobody reviewed it. The full list
 is in [Small change](.agents/references/orchestration.md#small-change).
 
-Agents commit each completed unit of work without asking, in the session's
+Agents commit each completed unit of work without asking, in the `coordinator`'s
 worktree, and run `my-pr` when the work is done. In `my-build`, the coordinator
 follows `my-commit` as soon as a task is `completed`. It does not wait for
 the other tasks. Tasks that compile only
@@ -528,8 +534,9 @@ and opens or updates the pull request. The gate is
 ### Worktrees
 
 Agents work in a [Git worktree](https://git-scm.com/docs/git-worktree), so
-sessions on the same project do not share a folder. One session gets one
-worktree, and its subagents share it.
+sessions on the same project do not share a folder. Each `coordinator` gets one
+worktree, and its lanes share it. A session is one `coordinator`, and `my-sweep`
+dispatches one more for each issue.
 
 1. Start a session in the main checkout as usual, with `cld`, `grk`, or another
    tool. Questions, reading, and planning happen there.
