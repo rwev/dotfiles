@@ -272,8 +272,6 @@ install_claude() {
   install_instructions "$CLAUDE_DIR/CLAUDE.md" false
   link_file "$DOTFILES_DIR/.claude/statusline.sh" "$CLAUDE_DIR/statusline.sh"
   link_file "$DOTFILES_DIR/.claude/claude-issue-runner.sh" "$CLAUDE_DIR/claude-issue-runner.sh"
-  link_file "$DOTFILES_DIR/.claude/keepalive-check.sh" "$CLAUDE_DIR/keepalive-check.sh"
-  link_file "$DOTFILES_DIR/.claude/post-merge.sh" "$CLAUDE_DIR/post-merge.sh"
   ensure_directory "$CLAUDE_DIR/skills" "$DOTFILES_DIR/.claude/skills"
   link_skills "$CLAUDE_DIR/skills"
   prune_stale_links "$CLAUDE_DIR/skills" || return

@@ -91,7 +91,7 @@ class AgentInstallTests(unittest.TestCase):
     def test_preview_of_a_changed_home_names_what_the_install_changes(self):
         self.install(ALL_HARNESSES)
         claude = self.home / '.claude'
-        (claude / 'keepalive-check.sh').unlink()
+        (claude / 'claude-issue-runner.sh').unlink()
         (claude / 'CLAUDE.md').write_text('my own rules\n')
         live = claude / 'settings.json'
         live.write_text(json.dumps({**json.loads(live.read_text()), 'model': 'sonnet'}))
@@ -106,7 +106,7 @@ class AgentInstallTests(unittest.TestCase):
 
         preview, real = self.preview_then_install(ALL_HARNESSES)
         self.assertEqual(reported(preview), {
-            ('linked', '~/.claude/keepalive-check.sh'),
+            ('linked', '~/.claude/claude-issue-runner.sh'),
             ('backed up', '~/.claude/CLAUDE.md.bak'),
             ('updated', '~/.claude/CLAUDE.md'),
             ('created', '~/.claude/CLAUDE.local.md'),

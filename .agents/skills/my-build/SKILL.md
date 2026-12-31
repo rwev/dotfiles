@@ -116,8 +116,11 @@ for `NEEDS_CONTEXT`, `BLOCKED`, `DONE_WITH_CONCERNS`, and
    [full-suite](~/.agents/references/orchestration.md#full-suite). That run is
    also the check run that sync-base asks for. It comes last, so that it runs
    once on the final code.
-10. **Pull request** — Run [my-pr](~/.agents/skills/my-pr/SKILL.md). It
-    opens or updates the pull request. Do not ask.
+10. **Pull request** — Collect the open defects per
+    [Report back](#report-back). Then run
+    [my-pr](~/.agents/skills/my-pr/SKILL.md), and pass it those defects, the
+    reviewer verdicts, and the check results. It opens or updates the pull
+    request. Do not ask.
 
 ## Dispatch
 
@@ -153,4 +156,5 @@ yes. Do not offer an issue for a nit or a `clean code` finding. File only after
 the user says yes. When no user can answer, only list them.
 
 File each issue with `gh issue create`. On a GitLab remote, use
-`glab issue create`.
+`glab issue create`. Follow the
+[public-repo rule](~/.agents/skills/my-pr/SKILL.md#public-security).
