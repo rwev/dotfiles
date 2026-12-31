@@ -77,7 +77,7 @@ When the user gives issues, do steps 1 and 2, then go to step 7.
    waits for a person.
 8. **Dispatch** — Just before each start, confirm that the issue is open, with
    no owner and no pull request. Assign it to the account of this run. Start
-   one `ticket worker` for each issue that is ready.
+   one worker for each issue that is ready.
    - Run workers together when their issues share no file. When the full suite
      is heavy, run one at a time.
    - An issue that waits for another starts after that one is merged. When you
@@ -103,8 +103,9 @@ When the user gives issues, do steps 1 and 2, then go to step 7.
 
 - `_my-explorer`: the audit goal, its area and question, what to leave out,
   and the filing bar. Ask for what a person would see.
-- `ticket worker`: a general subagent, not a `_my-*` role. Fill in this brief
-  from the ledger. Do not retype facts from memory.
+- Worker: a general subagent, not a `_my-*` role. It is a
+  [dispatched coordinator](~/.agents/references/orchestration.md#dispatched-coordinator).
+  Fill in this brief from the ledger. Do not retype facts from memory.
   - Run `my-pickup-ticket` on this issue, as the `coordinator` of that issue.
     This run assigned it, so no other person is at work on it.
   - Make your own worktree with the `git worktree` command, and stay in it.

@@ -63,7 +63,7 @@ for `NEEDS_CONTEXT`, `BLOCKED`, `DONE_WITH_CONCERNS`, and
    [my-commit](~/.agents/skills/my-commit/SKILL.md) and
    [task-commit](~/.agents/references/orchestration.md#task-commit).
    Do not ask before you commit.
-3. **Worktree** — Make the session's
+3. **Worktree** — Make your
    [worktree](~/.agents/AGENTS.md#worktree) and work there from now on. Note
    pre-existing changes. Follow
    [tests-pass](~/.agents/references/orchestration.md#tests-pass). When the

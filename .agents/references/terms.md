@@ -7,9 +7,8 @@ them. Add a token here before you use it.
 
 | Token                   | Meaning                                                    |
 | ----------------------- | ---------------------------------------------------------- |
-| `coordinator`           | The main agent, or a `ticket worker` for its issue. It spawns lanes, merges reports, commits. |
-| `lane`                  | One subagent with one narrow scope in a fan-out.           |
-| `ticket worker`         | A `my-sweep` subagent that takes one issue. See [ticket worker](~/.agents/references/orchestration.md#ticket-worker). |
+| `coordinator`           | An agent that runs skills: the main agent, or a [dispatched coordinator](~/.agents/references/orchestration.md#dispatched-coordinator). It spawns lanes, merges reports, commits. |
+| `lane`                  | A subagent that is not a `coordinator`. It has one narrow scope.            |
 | `chunk`                 | One drafted span of a document: the whole piece, or one section. |
 | `_my-explorer`          | Read-only research for one scoped question.                |
 | `_my-drafter`           | Writes one document from a brief, sources, and an outline. |

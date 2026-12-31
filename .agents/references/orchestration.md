@@ -23,7 +23,7 @@ task to make it fit.
 For a `small change`, the `coordinator` does the work and dispatches no
 subagent:
 
-1. Make the session's [worktree](~/.agents/AGENTS.md#worktree). Follow
+1. Make your [worktree](~/.agents/AGENTS.md#worktree). Follow
    [tests-pass](#tests-pass). When behavior changes, write or update the test
    first and see it fail.
 2. Make the change. Run that check, then the full suite once. For docs-only
@@ -114,7 +114,7 @@ tell you nothing new.
 
 ## Build loop detail
 
-- Before you dispatch a writer: make the session's
+- Before you dispatch a writer: make your
   [worktree](~/.agents/AGENTS.md#worktree) and note a dirty tree.
 - <a id="tests-pass"></a>Assume tests pass at workflow start. Do not run a
   baseline.
@@ -201,13 +201,11 @@ tell you nothing new.
 - Give each agent its ownership limits. Say it is not alone and must not
   overwrite or revert peer changes. Reassign expanded scope only after the
   prior claimant stops. Hold claims until agents and tool writers stop.
-- All tasks and subagents share the session's worktree. Do not make one per task
-  or per subagent, except a [ticket worker](#ticket-worker): it makes its own,
-  and its subagents share that one. Give each agent its path, and set it as the
-  working directory when the tool has that option. Do not change native settings
-  automatically.
-- Subagents must not run a Git command that changes state, such as add, commit,
-  checkout, reset, or stash, except a [ticket worker](#ticket-worker).
+- A `coordinator` and its lanes share one worktree. Do not make one per task or
+  per lane. Give each lane its path, and set it as the working directory when the
+  tool has that option. Do not change native settings automatically.
+- Lanes must not run a Git command that changes state, such as add, commit,
+  checkout, reset, or stash.
 - Scope task diffs to owned product paths and supplied context, not peer work.
 - Tests can write resources. Parallel `targeted tests` need safe inputs and
   resources, or isolation. Without them, use `batch` mode. When no
@@ -222,13 +220,12 @@ tell you nothing new.
 
 ## Parallel fan-out
 
-- Only the coordinator spawns subagents. Subagents never invoke `my-*` skills
-  or spawn nested agents.
-  - <a id="ticket-worker"></a>One exception: `my-sweep` dispatches a
-    `ticket worker` for each issue. It is the `coordinator` of that issue: it
-    runs `my-pickup-ticket` and the skills of its route in its own worktree,
-    and starts their roles. Those roles follow every rule here. No other skill
-    may do this.
+- Only a `coordinator` spawns agents. Lanes never invoke `my-*` skills or spawn
+  agents.
+- <a id="dispatched-coordinator"></a>A skill can dispatch a subagent as a
+  `coordinator` for one unit of work, such as an issue. Do this only when the
+  skill says so. That agent follows the rules of a `coordinator`, not of a lane,
+  in its own worktree.
 - Parallelize all independent work. Do not limit the number of agents. Use
   one lane when no independent work exists. Stay inline only when that skill
   says the role is optional. A skill that stops as unsupported still stops.
