@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -57,6 +58,7 @@ esac
 '''
 
 
+@unittest.skipUnless(sys.platform.startswith('linux'), 'the issue runner runs only on Linux')
 class IssueRunnerTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix='issue-runner-')

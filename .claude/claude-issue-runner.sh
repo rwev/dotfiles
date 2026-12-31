@@ -6,8 +6,6 @@ CLAUDE_BIN="${CLAUDE_BIN:-$HOME/.local/bin/claude}"
 WORKSPACE_DIR="${CLAUDE_WORKSPACE_DIR:-/workspace}"
 SESSIONS_DIR="${CLAUDE_SESSIONS_DIR:-/workspace/claude-sessions}"
 export CLAUDE_CODE_SUBAGENT_MODEL="${CLAUDE_CODE_SUBAGENT_MODEL:-sonnet}"
-# shellcheck source=../.agents/skills/my-worktrees/git-lib.sh
-. "$(dirname "$(realpath "$0")")/../.agents/skills/my-worktrees/git-lib.sh"
 
 usage() {
   cat <<'USAGE'
@@ -82,6 +80,15 @@ while [[ $# -gt 0 ]]; do
   esac
   shift 2
 done
+
+missing=""
+[[ $OSTYPE == linux* ]] || missing+=", Linux"
+(( BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 404 )) || missing+=", Bash 4.4 or newer"
+command -v flock > /dev/null || missing+=", flock"
+[[ -z "$missing" ]] || die "claude-issue-runner.sh runs only on Linux. Missing: ${missing#, }"
+
+# shellcheck source=../.agents/skills/my-worktrees/git-lib.sh
+. "$(dirname "$(realpath "$0")")/../.agents/skills/my-worktrees/git-lib.sh"
 
 meta_get() { jq -r "$1 // empty" "$META_FILE"; }
 
