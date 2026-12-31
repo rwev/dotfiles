@@ -68,7 +68,9 @@ def plain_scalars_with_colon_space(frontmatter):
 
 class InstallerTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(prefix="agents-install-")
+        # The installer refuses directory symlinks, and a sandbox can set TMPDIR below the /tmp link.
+        self.tmp = tempfile.TemporaryDirectory(prefix="agents-install-",
+                                               dir=os.path.realpath(tempfile.gettempdir()))
         self.addCleanup(self.tmp.cleanup)
         self.home = Path(self.tmp.name) / "home with ' quotes $ and `ticks`"
         self.home.mkdir()
