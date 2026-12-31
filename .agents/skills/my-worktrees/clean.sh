@@ -7,13 +7,11 @@ set -euo pipefail
 
 dry_run=false
 closed=false
-only=""
 for arg in "$@"; do
   case "$arg" in
     --dry-run) dry_run=true ;;
     --closed) closed=true ;;
-    --branch=?*) only="${arg#--branch=}" ;;
-    *) printf 'Usage: clean.sh [--dry-run] [--closed] [--branch=NAME]\n' >&2; exit 2 ;;
+    *) printf 'Usage: clean.sh [--dry-run] [--closed]\n' >&2; exit 2 ;;
   esac
 done
 
@@ -102,7 +100,7 @@ while IFS= read -r line; do
     "branch "*) branch="${line#branch refs/heads/}" ;;
     locked*) locked=true; reason="${line#locked}"; reason="${reason# }" ;;
     "")
-      [[ -z "$path" || "$path" == "$main" || ( -n "$only" && "$branch" != "$only" ) ]] || clean "$path" "$head" "$branch" "$locked" "$reason"
+      [[ -z "$path" || "$path" == "$main" ]] || clean "$path" "$head" "$branch" "$locked" "$reason"
       path=""
       ;;
   esac

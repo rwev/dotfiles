@@ -195,18 +195,12 @@ class WorktreeTests(unittest.TestCase):
         self.assertIn('Cannot read pull requests', result.stderr)
         self.assertTrue(path.exists())
 
-    def test_branch_takes_only_that_worktree(self):
-        one, two = self.worktree('one'), self.worktree('two')
-        result = self.clean('--branch=worktree-one')
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual([one.exists(), two.exists()], [False, True])
-        self.assertNotIn(str(two), result.stdout)
-        self.assertEqual(self.local_refs(), ['main', 'worktree-two'])
-        for argument in ('--branch=', '--save-local-properties'):
-            refused = self.clean(argument)
-            self.assertEqual((refused.returncode, refused.stderr),
-                             (2, 'Usage: clean.sh [--dry-run] [--closed] [--branch=NAME]\n'))
-        self.assertTrue(two.exists())
+    def test_refuses_an_unknown_option(self):
+        path = self.worktree('one')
+        refused = self.clean('--branch=worktree-one')
+        self.assertEqual((refused.returncode, refused.stderr),
+                         (2, 'Usage: clean.sh [--dry-run] [--closed]\n'))
+        self.assertTrue(path.exists())
 
     def test_keeps_an_ignored_file_that_differs_in_the_main_checkout(self):
         (self.repo / '.env').write_text('KEY=main\n')
