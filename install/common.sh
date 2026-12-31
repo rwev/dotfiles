@@ -28,7 +28,8 @@ ensure_directory() {
   local dest="$1" legacy="${2:-}" entry name migration
   if [[ -L "$dest" ]]; then
     if $DRY_RUN; then
-      for migration in "${PREVIEW_MIGRATIONS[@]}"; do
+      # Bash 3.2 reports an empty array as unbound under set -u.
+      for migration in ${PREVIEW_MIGRATIONS[@]+"${PREVIEW_MIGRATIONS[@]}"}; do
         [[ "$migration" != "$dest" ]] || return 0
       done
     fi
