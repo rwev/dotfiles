@@ -1,4 +1,4 @@
-"""Check the platform guard and the syntax of the Linux-only driver scripts."""
+"""Check the platform guard and the syntax of the driver scripts."""
 import os
 from pathlib import Path
 import shutil
@@ -24,26 +24,34 @@ class DriverScriptTests(unittest.TestCase):
         self.sessions.mkdir()
         self.empty = self.path / 'empty'
         self.empty.mkdir()
-        # Bash keeps an inherited OSTYPE, so the guard fires on Linux too.
-        self.env = {'PATH': os.environ['PATH'], 'HOME': str(self.path), 'OSTYPE': 'darwin',
+        # Bash keeps an inherited OSTYPE, so the guard fires on a supported system too.
+        self.env = {'PATH': os.environ['PATH'], 'HOME': str(self.path), 'OSTYPE': 'freebsd14',
                     'CLAUDE_SESSIONS_DIR': str(self.sessions), 'CLAUDE_WORKSPACE_DIR': str(self.path / 'work')}
 
     def bash(self, *args):
         return subprocess.run([BASH, *args], env=self.env, cwd=self.path,
                               capture_output=True, text=True, timeout=30)
 
+    def assert_refused(self, name, args, message):
+        result = self.bash(str(ROOT / '.claude' / name), *args)
+        self.assertEqual((result.returncode, result.stdout), (1, ''), result.stderr)
+        self.assertRegex(result.stderr, rf'\A{message}\n\Z')
+        self.assertEqual(sorted(self.path.rglob('*')), [self.empty, self.sessions])
+
     def test_another_system_is_named_before_anything_is_written(self):
         for path in [os.environ['PATH'], str(self.empty)]:
             self.env['PATH'] = path
-            flock = '' if shutil.which('flock', path=path) else ', flock'
             for name, args in SCRIPTS.items():
                 with self.subTest(name, path=path):
-                    result = self.bash(str(ROOT / '.claude' / name), *args)
-                    self.assertEqual((result.returncode, result.stdout), (1, ''), result.stderr)
-                    self.assertRegex(result.stderr,
-                                     rf'\A{name} runs only on Linux\. '
-                                     rf'Missing: Linux(, Bash 4\.4 or newer)?{flock}\n\Z')
-                    self.assertEqual(sorted(self.path.rglob('*')), [self.empty, self.sessions])
+                    self.assert_refused(name, args, rf'{name} runs only on Linux and macOS, not on freebsd14')
+
+    def test_a_missing_lock_command_is_named_before_anything_is_written(self):
+        self.env['PATH'] = str(self.empty)
+        for system, command in [('linux-gnu', 'flock'), ('darwin25', 'lockf')]:
+            self.env['OSTYPE'] = system
+            for name, args in SCRIPTS.items():
+                with self.subTest(name, system=system):
+                    self.assert_refused(name, args, rf'{name} needs {command}, which is not on PATH')
 
     def test_help_works_on_another_system(self):
         for name in SCRIPTS:

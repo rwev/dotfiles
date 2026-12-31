@@ -541,8 +541,7 @@ worktree, and its subagents share it.
 
 This is a written rule in [`.agents/AGENTS.md`](.agents/AGENTS.md). No tool
 enforces it, except for sessions that you start in the `claude agents` screen.
-Claude Code itself moves those to a worktree. The `worktree-moves` eval checks
-that a session follows the rule. See [Evals](#evals).
+Claude Code itself moves those to a worktree.
 
 - To work in the main checkout, tell the agent to.
 - When you ask for work on changes that are not committed there, the agent moves
@@ -566,8 +565,9 @@ that line, `git add .` in the main checkout stages the worktrees.
 
 `~/.claude/claude-issue-runner.sh` runs Claude on GitHub issues, or on a task,
 with nobody at the terminal. A driver bot starts it and reads the exit code and
-the JSON on stdout. It needs `claude`, `gh`, `git`, `jq`, and `flock`, so it is
-for Linux only. It runs Claude with `--dangerously-skip-permissions`.
+the JSON on stdout. It runs on Linux and macOS. It needs `claude`, `gh`, `git`,
+and `jq`. Linux also needs `flock`. It runs Claude with
+`--dangerously-skip-permissions`.
 
 ```bash
 ~/.claude/claude-issue-runner.sh --repo owner/name --issue 42
@@ -597,6 +597,8 @@ for Linux only. It runs Claude with `--dangerously-skip-permissions`.
 - The runner waits for background subagents with no time limit. To set one, set
   `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` in milliseconds. Other `claude -p` runs
   keep the 30-minute setting.
+- On macOS, set `CLAUDE_WORKSPACE_DIR` and `CLAUDE_SESSIONS_DIR`. Their defaults
+  are under `/workspace`, which macOS does not let you create.
 
 Run it with `--help` for each option and environment variable.
 
@@ -712,8 +714,8 @@ This fallback does not add native skill discovery, subagents, or permissions.
 
 ### Verification
 
-Run the isolated installer suite with Python 3.11 or newer. Python is a test
-requirement only; installation uses Bash and jq.
+Run the isolated installer suite with Python 3.9 or newer. Before 3.11, it
+needs pip. Python is a test requirement only; installation uses Bash and jq.
 
 ```bash
 for file in install.sh install/*.sh .claude/*.sh .grok/*.sh; do bash -n "$file"; done
@@ -723,15 +725,11 @@ python3 -m unittest discover -s tests -v
 
 The suite covers clean installs, repeat runs, target selection, custom homes,
 dry runs, local overrides, migration, backups, invalid JSON, and untouched
-runtime files. It also checks generated profiles and skill metadata.
-`tests/test_docs.py` checks schemas and tokens under `.agents/` against
-`terms.md`. The same file checks anchors, links, and skill-agent
-duplication. `tests/test_issue_runner.py` runs the issue runner with fake
-`claude` and `gh` commands. `tests/test_worktrees.py` checks the
-worktree command from the rules in throwaway repos. When `grok`
-is on `PATH`, the suite checks native discovery in isolated homes outside this
-repository. The check sends no model requests. Script tests use an isolated PATH
-and send no network requests.
+runtime files. It also checks generated profiles and agent metadata.
+`tests/test_issue_runner.py` runs the issue runner with fake `claude` and `gh`
+commands, and sends no network requests. When `grok` is on `PATH`, the suite
+checks native discovery in isolated homes outside this repository. The check
+sends no model requests.
 
 Check native discovery after installation:
 
@@ -739,9 +737,9 @@ Check native discovery after installation:
 - Copilot: inspect `/instructions`, `copilot skill list`, and custom agents.
 - Grok: run `grok inspect --json` to inspect instructions, skills, and agents.
 
-The suite is 144 tests. When `grok` is on `PATH`, native discovery checks the
-nine specialist definitions and the seventeen installed skills in isolated
-homes. It sends no model requests. `my-ai-toolkit` stays undiscovered. Active
+When `grok` is on `PATH`, native discovery checks the specialist definitions
+and the installed skills in isolated homes. It sends no model requests.
+`my-ai-toolkit` stays undiscovered. Active
 instructions contain one rules body and one persona when the Claude adapter
 is also installed. The check covers the default home and a custom
 `GROK_HOME`. The installed config sets `[compat.claude] agents = false`, and
@@ -749,33 +747,6 @@ the check repeats with `GROK_CLAUDE_AGENTS_ENABLED=false`. The installed
 sandbox profile is `off`. The native check also discovers the ask rules. Actual
 Grok specialist execution remains unverified. Interactive Claude discovery remains unverified. The
 suite does not launch Copilot.
-
-### Evals
-
-`tests/evals/` holds twelve fixed tasks across the skills. `run.py` runs them
-headless on one harness, each in a throwaway copy of a fixture or a clone of
-this repo. It appends one JSON line per task: wall time, turns, cost and
-token usage when the harness reports them, subagent lane count, and an
-optional check result. The unittest suite does not run them.
-
-`security-calc` and `review-median` each hold a planted problem: an unsafe
-`eval`, and a `median` that does not sort. The check passes only when the
-report cites the planted lines and does not approve the code. `build-small`
-passes only when the fix works, is committed, and used no subagent. `worktree-moves`
-passes only when the fix is committed in a worktree and the main checkout did not
-change. `run.py`
-exits with status 1 when any check fails.
-
-Install the agents first, then:
-
-```bash
-python3 tests/evals/run.py --harness claude --out evals.jsonl
-python3 tests/evals/run.py --harness grok --only build-median -- --model <model>
-```
-
-`--raw-dir DIR` keeps each task's raw output. Flags after `--` go to the harness. Claude runs `claude -p` with
-`stream-json` and `bypassPermissions`; Grok runs `--prompt-file` with
-`streaming-json` and `--always-approve`.
 
 ## File layout
 
@@ -798,7 +769,7 @@ dotfiles/
 ├── .claude/            # Native settings, statusline, issue runner, and templates
 ├── .copilot/agents/    # Native specialist metadata
 ├── .grok/              # Native defaults, statusline, and templates
-└── tests/              # Installer checks, doc lint, and evals
+└── tests/              # Installer and issue runner checks
 ```
 
 ## Updating plugins

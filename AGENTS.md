@@ -29,8 +29,8 @@ README. Read them there when you change installer behavior.
 
 ## Commands
 
-Run these from the checkout. Python 3.11 or newer runs the tests.
-Installation uses Bash and jq.
+Run these from the checkout. Python 3.9 or newer runs the tests. Before
+3.11, it needs pip. Installation uses Bash and jq.
 
 ```bash
 bash install.sh --help
@@ -38,12 +38,10 @@ bash install.sh --agents --dry-run
 for file in install.sh install/*.sh .claude/*.sh .grok/*.sh; do bash -n "$file"; done
 zsh -n .zshrc
 python3 -m unittest discover -s tests -v
-python3 -m unittest tests.test_docs
 ```
 
-`tests/test_docs.py` checks schemas and tokens in Markdown under `.agents/`
-against `.agents/references/terms.md`. The same test checks anchors, links,
-and skill-agent duplication. It does not lint this file.
+Tests cover code. Do not add a test that checks the text of a prompt, skill,
+agent, or rule file.
 
 Ask before a real install into `$HOME`. The suite uses isolated homes.
 A dry run writes nothing.

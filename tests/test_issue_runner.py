@@ -38,7 +38,8 @@ case "$1 $2" in
     [[ ! -f "$FAKE/merged-at" ]] || FAKE_PR_MERGED_AT="$(cat "$FAKE/merged-at")"
     printf '{"state":"%s","mergedAt":"%s"}' "$FAKE_PR_STATE" "$FAKE_PR_MERGED_AT" ;;
   'repo clone')
-    ls -l "/proc/$$/fd" >> "$FAKE/clone.fds"
+    echo clone >> "$FAKE/clones"
+    open-files $$ >> "$FAKE/clone.fds"
     [[ ! -f "$FAKE/slow-clone" ]] || sleep 1
     git clone -q "$FAKE/../origin.git" "$4" || exit 1
     git -C "$4" config remote.origin.url "https://github.com/$3.git"
@@ -47,8 +48,12 @@ case "$1 $2" in
 esac
 '''
 
+# It runs as a child of the listed shell, because lsof closes its own extra descriptors.
+FAKE_OPEN_FILES = r'''#!/bin/bash
+ls -l "/proc/$1/fd" 2>/dev/null || lsof -a -d 0-255 -p "$1"
+'''
 
-@unittest.skipUnless(sys.platform.startswith('linux'), 'the issue runner runs only on Linux')
+
 class IssueRunnerTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix='issue-runner-')
@@ -59,7 +64,7 @@ class IssueRunnerTests(unittest.TestCase):
         self.base = self.path / 'work/widget'
         for folder in [self.sessions, self.fake, self.path / 'bin', self.path / 'work']:
             folder.mkdir()
-        for name, body in [('claude', FAKE_CLAUDE), ('gh', FAKE_GH)]:
+        for name, body in [('claude', FAKE_CLAUDE), ('gh', FAKE_GH), ('open-files', FAKE_OPEN_FILES)]:
             (self.path / 'bin' / name).write_text(body)
             (self.path / 'bin' / name).chmod(0o755)
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(('CLAUDE', 'GIT_'))}
@@ -130,6 +135,12 @@ class IssueRunnerTests(unittest.TestCase):
         self.addCleanup(process.kill)
         return process
 
+    def wait_for(self, path):
+        deadline = time.monotonic() + 15
+        while not path.exists():
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.05)
+
     def test_an_issue_run_reports_one_json_object(self):
         self.reply()
         out = json.loads(self.fresh('--task', 'Keep it small').stdout)
@@ -139,6 +150,7 @@ class IssueRunnerTests(unittest.TestCase):
         self.assertEqual(self.flag(1, '--model'), 'opus')
         self.assertEqual(self.flag(1, '--effort'), 'high')
         self.assertEqual(self.flag(1, '--session-id'), out['session_id'])
+        self.assertRegex(out['session_id'], r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$')
         self.assertEqual(self.flag(1, '--output-format'), 'json')
         self.assertEqual(self.flag(1, '--permission-prompts'), 'none')
         self.assertEqual(json.loads(self.flag(1, '--settings')),
@@ -166,6 +178,9 @@ class IssueRunnerTests(unittest.TestCase):
         self.assertEqual((out['issues'], out['status'], out['note']), ([], 'completed', 'No pull request'))
         self.assertNotIn('pr_url', out)
         self.assertRegex(Path(out['meta']).name, r'^acme--widget-task-.+\.json$')
+        self.reply(2, report={'pr_url': None})
+        resumed = json.loads(self.run_runner('--resume', out['meta']).stdout)
+        self.assertEqual((resumed['issues'], resumed['status']), ([], 'completed'))
 
     def test_outcomes(self):
         cases = [
@@ -184,6 +199,7 @@ class IssueRunnerTests(unittest.TestCase):
     def test_a_reported_pull_request_is_checked(self):
         other = 'https://github.com/other/widget/pull/8'
         cases = [(PR, 'OPEN', BEFORE, False, 0), (PR, 'MERGED', AFTER, False, 0),
+                 (PR.replace('acme/widget', 'Acme/Widget'), 'OPEN', BEFORE, False, 0),
                  (PR, 'MERGED', BEFORE, False, 20), (PR, 'CLOSED', AFTER, False, 20),
                  (other, 'OPEN', BEFORE, False, 20), (PR + '/files', 'OPEN', BEFORE, False, 20),
                  (PR, 'OPEN', BEFORE, True, 20)]
@@ -249,6 +265,8 @@ class IssueRunnerTests(unittest.TestCase):
             self.reply(number, result=f'run {number}')
             self.fresh()
         logs = sorted(self.sessions.glob('acme--widget-7-*-run.json'))
+        for log in logs:
+            self.assertRegex(log.name, r'^acme--widget-7-\d{8}T\d{6}\.\d{3}Z-run\.json$')
         self.assertEqual([json.loads(log.read_text())['result'] for log in logs], ['run 1', 'run 2'])
         self.assertEqual(self.saved()['run_log'], str(logs[1]))
 
@@ -260,15 +278,35 @@ class IssueRunnerTests(unittest.TestCase):
             self.assertIn('Another run holds the lock', result.stderr)
         self.assertFalse(self.meta.exists())
 
+    def test_a_run_keeps_its_lock_while_claude_works(self):
+        self.reply(script='touch "$FAKE/working"; '
+                          'for _ in {1..300}; do [[ ! -f "$FAKE/release" ]] || break; sleep 0.1; done')
+        process = self.start()
+        # Cleanups run last first, so a failed check still releases claude and waits for the run.
+        self.addCleanup(process.wait, 30)
+        self.addCleanup((self.fake / 'release').touch)
+        self.wait_for(self.fake / 'working')
+        self.assertIn('Another run holds the lock', self.fresh(code=1).stderr)
+        (self.fake / 'release').touch()
+        out = process.communicate(timeout=30)[0]
+        self.assertEqual(process.returncode, 0, out)
+
+    def test_a_lock_failure_is_not_called_another_run(self):
+        for name in ['flock', 'lockf']:
+            (self.path / 'bin' / name).write_text('#!/bin/bash\nexit 64\n')
+            (self.path / 'bin' / name).chmod(0o755)
+        self.reply()
+        error = self.fresh(code=1).stderr
+        self.assertIn('Cannot lock', error)
+        self.assertNotIn('Another run holds the lock', error)
+        self.assertFalse((self.fake / '1.args').exists())
+
     def test_termination_stops_claude_and_updates_the_status(self):
         self.reply(script='echo $$ > "$FAKE/pid.tmp"; mv "$FAKE/pid.tmp" "$FAKE/pid"; exec sleep 30')
         process = subprocess.Popen(['bash', str(RUNNER), '--repo', 'acme/widget', '--issue', '7'],
                                    env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(process.kill)
-        deadline = time.monotonic() + 15
-        while not (self.fake / 'pid').exists():
-            self.assertLess(time.monotonic(), deadline)
-            time.sleep(0.05)
+        self.wait_for(self.fake / 'pid')
         self.assertEqual(self.saved()['status'], 'running')
         process.send_signal(signal.SIGTERM)
         self.assertEqual(process.wait(15), 1)
@@ -322,15 +360,41 @@ class IssueRunnerTests(unittest.TestCase):
         shutil.rmtree(self.base)
         (self.fake / 'slow-clone').touch()
         for number in [1, 2]:
-            self.reply(number, script='ls -l "/proc/$$/fd" >> "$FAKE/claude.fds"')
+            self.reply(number, script='open-files $$ >> "$FAKE/claude.fds"')
         processes = [self.start('7'), self.start('9')]
         for process in processes:
             out = process.communicate(timeout=30)[0]
             self.assertEqual(process.returncode, 0, out)
-        clone_fds = (self.fake / 'clone.fds').read_text()
-        self.assertEqual(clone_fds.count('total '), 1)
-        self.assertNotIn('.lock', clone_fds)
-        self.assertNotIn('.lock', (self.fake / 'claude.fds').read_text())
+        self.assertEqual((self.fake / 'clones').read_text(), 'clone\n')
+        for name, listing, runs in [('gh', 'clone.fds', 1), ('claude', 'claude.fds', 2)]:
+            with self.subTest(name):
+                open_files = (self.fake / listing).read_text()
+                # Each fake holds its own script open, so an empty or failed listing cannot pass.
+                self.assertEqual(open_files.count(str(self.path / 'bin' / name)), runs)
+                self.assertNotIn('.lock', open_files)
+
+    def test_a_failed_clone_lock_stops_the_run(self):
+        def check():
+            self.fresh(code=1)
+            self.assertEqual(self.saved()['status'], 'error')
+            self.assertFalse(self.base.exists())
+
+        # The fake acts only on the clone lock descriptor, so each failure is tested alone.
+        command = 'lockf' if sys.platform == 'darwin' else 'flock'
+        (self.path / 'bin' / command).write_text(f'''#!/bin/bash
+[[ "${{!#}}" != 9 ]] || exit "$CLONE_LOCK_EXIT"
+exec {shutil.which(command)} "$@"
+''')
+        (self.path / 'bin' / command).chmod(0o755)
+        shutil.rmtree(self.base)
+        self.reply()
+        lock = self.sessions / 'acme--widget.clone.lock'
+        lock.mkdir()
+        self.env['CLONE_LOCK_EXIT'] = '0'
+        check()
+        lock.rmdir()
+        self.env['CLONE_LOCK_EXIT'] = '1'
+        check()
 
     def test_a_short_shared_lock_does_not_fail_a_run(self):
         self.reply()
@@ -347,6 +411,15 @@ class IssueRunnerTests(unittest.TestCase):
 exec {shutil.which('mv')} "$@"
 ''')
         (self.path / 'bin/mv').chmod(0o755)
+        self.reply(script='touch "$FAKE/mv-fails"')
+        self.fresh(code=1)
+        self.assertEqual(self.saved()['status'], 'interrupted')
+
+    def test_a_shell_error_does_not_exit_zero(self):
+        # Unlike a failed command, an unset variable can leave Bash 3.2 with exit status 0.
+        (self.path / 'hook.sh').write_text(
+            'mv() { [[ ! -f "$FAKE/mv-fails" ]] || { rm "$FAKE/mv-fails"; : "$never_set"; }; command mv "$@"; }\n')
+        self.env['BASH_ENV'] = str(self.path / 'hook.sh')
         self.reply(script='touch "$FAKE/mv-fails"')
         self.fresh(code=1)
         self.assertEqual(self.saved()['status'], 'interrupted')
