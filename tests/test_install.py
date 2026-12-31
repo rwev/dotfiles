@@ -422,6 +422,96 @@ class InstallerTests(unittest.TestCase):
         self.assertIs(settings['sandbox'].get('allowUnsandboxedCommands'), False)
         self.assertNotIn('effortLevel', settings)
 
+    def test_claude_sandbox_reaches_github(self):
+        self.install('--harnesses=claude')
+        sandbox = json.loads((self.home / '.claude/settings.json').read_text())['sandbox']
+        self.assertIs(sandbox.get('enableWeakerNetworkIsolation'), True)
+        self.assertEqual(sandbox['network']['allowedDomains'], ['github.com', 'api.github.com'])
+
+    def test_local_sandbox_lists_add_to_the_defaults(self):
+        directory = self.home / '.claude'
+        directory.mkdir()
+        ssh = {'path': '~/.ssh', 'mode': 'deny'}
+        aws = {'path': '~/.aws/credentials', 'mode': 'deny'}
+        netrc = {'path': '~/.netrc', 'mode': 'deny'}
+        override = json.dumps({
+            'sandbox': {'excludedCommands': ['mine *', 'gh *', 'mine *'],
+                        'network': {'allowedDomains': ['example.com']},
+                        'filesystem': {'allowWrite': []},
+                        'credentials': {'files': [netrc, ssh]}},
+            'permissions': {'ask': ['Bash(mine)']}})
+        (directory / 'settings.local.json').write_text(override)
+        self.install('--harnesses=claude')
+        settings = json.loads((directory / 'settings.json').read_text())
+        sandbox = settings['sandbox']
+        self.assertEqual(sandbox['excludedCommands'], [
+            'gh *', 'git push -u origin HEAD', 'git branch --set-upstream-to=*',
+            'bash ~/.agents/skills/my-worktrees/clean.sh *', 'mine *'])
+        self.assertEqual(sandbox['network']['allowedDomains'],
+                         ['github.com', 'api.github.com', 'example.com'])
+        self.assertEqual(sandbox['filesystem']['allowWrite'], ['/private/var/folders'])
+        self.assertEqual(sandbox['credentials']['files'], [ssh, aws, netrc])
+        self.assertEqual(settings['permissions']['ask'], ['Bash(mine)'])
+        self.assertEqual((directory / 'settings.local.json').read_text(), override)
+        before = self.snapshot()
+        self.install('--harnesses=claude')
+        self.assertEqual(before, self.snapshot())
+
+    def test_local_null_does_not_remove_sandbox_list_defaults(self):
+        directory = self.home / '.claude'
+        directory.mkdir()
+        defaults = json.loads((ROOT / '.claude/settings.json').read_text())['sandbox']
+        for override in [{'sandbox': {'excludedCommands': None}},
+                         {'sandbox': {'network': None}},
+                         {'sandbox': None}]:
+            with self.subTest(override=override):
+                (directory / 'settings.local.json').write_text(json.dumps(override))
+                self.install('--harnesses=claude')
+                sandbox = json.loads((directory / 'settings.json').read_text())['sandbox']
+                self.assertEqual(sandbox['excludedCommands'], defaults['excludedCommands'])
+                self.assertEqual(sandbox['network']['allowedDomains'],
+                                 defaults['network']['allowedDomains'])
+        (directory / 'settings.local.json').write_text('{"sandbox":"off"}')
+        self.install('--harnesses=claude')
+        self.assertEqual(json.loads((directory / 'settings.json').read_text())['sandbox'], 'off')
+
+    def test_app_changes_to_sandbox_lists_keep_only_local_entries(self):
+        directory = self.home / '.claude'
+        directory.mkdir()
+        live, local = directory / 'settings.json', directory / 'settings.local.json'
+        local.write_text('{"sandbox":{"excludedCommands":["mine *","old *"]}}')
+        self.install('--harnesses=claude')
+        settings = json.loads(live.read_text())
+        commands = settings['sandbox']['excludedCommands']
+        commands.remove('gh *')
+        commands.remove('old *')
+        commands.append('app *')
+        settings['sandbox']['network']['allowedDomains'].append('app.example.com')
+        live.write_text(json.dumps(settings))
+        result = self.install('--harnesses=claude')
+        self.assertEqual(json.loads(local.read_text()), {'sandbox': {
+            'excludedCommands': ['mine *', 'app *'],
+            'network': {'allowedDomains': ['app.example.com']}}})
+        self.assertIn('gh *', json.loads(live.read_text())['sandbox']['excludedCommands'])
+        self.assertIn('this repo sets them again: sandbox.excludedCommands\n', result.stdout)
+        before = self.snapshot()
+        self.install('--harnesses=claude')
+        self.assertEqual(before, self.snapshot())
+
+    def test_first_run_does_not_report_a_sandbox_list_that_only_grows(self):
+        self.install('--harnesses=claude')
+        directory = self.home / '.claude'
+        (directory / 'settings.generated.json').unlink()
+        live = directory / 'settings.json'
+        settings = json.loads(live.read_text())
+        settings['sandbox']['excludedCommands'] = ['gh *']
+        settings['sandbox']['network']['allowedDomains'] = ['lost.example.com']
+        settings['sandbox']['filesystem']['allowWrite'] = None
+        live.write_text(json.dumps(settings))
+        result = self.install('--harnesses=claude')
+        self.assertIn('Replacing these values in ~/.claude/settings.json: sandbox.network.allowedDomains.',
+                      result.stdout)
+
     def test_grok_multiline_deny_insertion(self):
         grok = self.home / '.grok'
         grok.mkdir()

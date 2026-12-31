@@ -52,6 +52,7 @@
   "sandbox": {
     "enabled": true,
     "allowUnsandboxedCommands": false,
+    "enableWeakerNetworkIsolation": true,
     "excludedCommands": [
       "gh *",
       "git push -u origin HEAD",
@@ -65,7 +66,8 @@
     },
     "network": {
       "allowedDomains": [
-        "github.com"
+        "github.com",
+        "api.github.com"
       ],
       "allowLocalBinding": true
     },

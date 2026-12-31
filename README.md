@@ -383,9 +383,15 @@ Claude settings also control these behaviors:
   installer does not install them.
 - With the sandbox active, list each command that must leave it in
   `sandbox.excludedCommands`. `gh`, the worktree cleanup script, and the `git`
-  commands that set an upstream run outside it, in every project.
+  commands that set an upstream run outside it, in every project. Some command
+  forms, such as `gh ... | cat`, stay inside it.
 - Sandboxed commands can write `/private/var/folders`, where macOS keeps
-  temporary files. They can reach `github.com` and bind local ports.
+  temporary files. They can reach `github.com` and `api.github.com`, and bind
+  local ports.
+- `sandbox.enableWeakerNetworkIsolation` is `true`. On macOS, sandboxed commands
+  can use the system TLS trust service, so `gh` can verify certificates inside
+  the sandbox. Claude's documentation warns that this opens a path for data to
+  leave the sandbox.
 
 ### Grok runtime
 
@@ -723,15 +729,22 @@ Local keys win; local arrays replace default arrays. Existing real settings
 are captured on first installation. A local deny list that leaves out a
 tracked Claude deny rule gets a warning.
 
+Claude lists under `sandbox`, such as `excludedCommands` and
+`network.allowedDomains`, are the exception. The result holds the repo entries
+first, then the local entries that the repo does not have. A local file can add
+entries to these lists. It cannot remove a repo default.
+
 An app can also write to its settings file, for example when you change the
 model or turn on a plugin. The installer keeps a copy of the last file it
 wrote (`settings.generated.json`, `opencode.generated.json`). On the next run
 it compares the two and moves each change into the machine-local file. If you
 changed the same key in both places, the machine-local file wins. If you
 removed a tracked default in the app, the default returns and the installer
-names it. The first run after this feature has no copy to compare. It names
-each value it replaces, and the old file stays as a `.bak`. A preview shows the
-same warnings.
+names it. A `sandbox` list is compared entry by entry, so changes from both
+places combine, and only your own entries move into the machine-local file. The
+first run after this feature has no copy to compare. It names each value it
+replaces, and the old file stays as a `.bak`. A preview shows the same
+warnings.
 
 To change a setting by hand, edit
 `$CLAUDE_CONFIG_DIR/settings.local.json` (default
