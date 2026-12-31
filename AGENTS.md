@@ -29,8 +29,8 @@ README. Read them there when you change installer behavior.
 
 ## Commands
 
-Run these from the checkout. Python 3.11 or newer runs the tests.
-Installation uses Bash and jq.
+Run these from the checkout. Python 3.9 or newer runs the tests. Before
+3.11, it needs pip. Installation uses Bash and jq.
 
 ```bash
 bash install.sh --help

@@ -5,11 +5,15 @@ import subprocess
 import tempfile
 import unittest
 import json
-import tomllib
 import shutil
 import shlex
 
-ROOT = Path(__file__).resolve().parents[1]
+try:
+    import tomllib
+except ImportError:  # Apple's python3 is 3.9, and its pip carries the same parser.
+    from pip._vendor import tomli as tomllib
+
+ROOT =Path(__file__).resolve().parents[1]
 ASK_COMMANDS = [
     'git push *--force*', 'git push -f', 'git push -f *', 'git push * -f',
     'git push * -f *', 'git reset --hard', 'git reset --hard *',
@@ -730,8 +734,10 @@ class InstallerTests(unittest.TestCase):
                     self.assertEqual(hooks, [])
                     self.assertIn(str(grok / 'config.toml') + ' (config)',
                                   report['permissions']['sources'])
-                    self.assertIn(str(grok / 'AGENTS.md'), paths)
-                    self.assertNotIn(str(self.home / '.claude/CLAUDE.md'), paths)
+                    # On a disk that ignores case, Grok can report a name in another spelling.
+                    self.assertTrue(any(os.path.samefile(path, grok / 'AGENTS.md') for path in paths), paths)
+                    self.assertFalse(any(os.path.samefile(path, self.home / '.claude/CLAUDE.md') for path in paths),
+                                     paths)
                     instructions = '\n'.join(Path(path).read_text() for path in paths)
                     self.assertEqual(instructions.count('# Global rules'), 1)
                     self.assertEqual(instructions.count('## Tone'), 1)

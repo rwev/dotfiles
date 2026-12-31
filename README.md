@@ -729,8 +729,8 @@ This fallback does not add native skill discovery, subagents, or permissions.
 
 ### Verification
 
-Run the isolated installer suite with Python 3.11 or newer. Python is a test
-requirement only; installation uses Bash and jq.
+Run the isolated installer suite with Python 3.9 or newer. Before 3.11, it
+needs pip. Python is a test requirement only; installation uses Bash and jq.
 
 ```bash
 for file in install.sh install/*.sh .claude/*.sh .grok/*.sh; do bash -n "$file"; done
