@@ -267,11 +267,9 @@ grok_config_can_add_defaults() {
 }
 
 install_grok_config() {
-  local dest="$1" src="$DOTFILES_DIR/.grok/config.toml" tmp section="" key line continuation status_command="" command_path added=""
+  local dest="$1" src="$DOTFILES_DIR/.grok/config.toml" tmp section="" key line continuation status_command="" added=""
   if ! $DRY_RUN && [[ "$GROK_DIR" != "$HOME/.grok" ]]; then
-    command_path="$GROK_DIR/statusline.sh"
-    command_path="${command_path//\'/\'\\\'\'}"
-    status_command="$(printf "'%s'" "$command_path" | jq -Rs .)" || return
+    status_command="$(jq -n --arg path "$GROK_DIR/statusline.sh" '$path | @sh')" || return
   fi
   ensure_directory "$(dirname "$dest")"
   if [[ ! -e "$dest" && ! -L "$dest" ]]; then
