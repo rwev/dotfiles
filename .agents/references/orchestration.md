@@ -202,10 +202,12 @@ tell you nothing new.
   overwrite or revert peer changes. Reassign expanded scope only after the
   prior claimant stops. Hold claims until agents and tool writers stop.
 - All tasks and subagents share the session's worktree. Do not make one per task
-  or per subagent. Give each agent its path, and set it as the working directory
-  when the tool has that option. Do not change native settings automatically.
+  or per subagent, except a [ticket worker](#ticket-worker): it makes its own,
+  and its subagents share that one. Give each agent its path, and set it as the
+  working directory when the tool has that option. Do not change native settings
+  automatically.
 - Subagents must not run a Git command that changes state, such as add, commit,
-  checkout, reset, or stash.
+  checkout, reset, or stash, except a [ticket worker](#ticket-worker).
 - Scope task diffs to owned product paths and supplied context, not peer work.
 - Tests can write resources. Parallel `targeted tests` need safe inputs and
   resources, or isolation. Without them, use `batch` mode. When no
@@ -222,14 +224,19 @@ tell you nothing new.
 
 - Only the coordinator spawns subagents. Subagents never invoke `my-*` skills
   or spawn nested agents.
+  - <a id="ticket-worker"></a>One exception: `my-audit` dispatches a
+    `ticket worker` for each issue. It is the `coordinator` of that issue: it
+    runs `my-pickup-ticket` and the skills of its route in its own worktree,
+    and starts their roles. Those roles follow every rule here. No other skill
+    may do this.
 - Parallelize all independent work. Do not limit the number of agents. Use
   one lane when no independent work exists. Stay inline only when that skill
   says the role is optional. A skill that stops as unsupported still stops.
 - Three caps are the only exceptions to that agent limit rule:
   - `_my-explorer` lanes. In `my-research`, `my-plan`, and `my-build`, use one
     lane for a localized change or a small repo. Add a lane only for a separate
-    area or for web research. `my-research` and `my-plan` start at most four in
-    one wave. Merge related scopes to fit.
+    area or for web research. `my-research`, `my-plan`, and `my-audit` start at
+    most four in one wave. Merge related scopes to fit.
   - `my-review` uses one lane by default and at most three. Split by files,
     never by checklist. Give each changed file to exactly one lane, and pair
     source with its tests.

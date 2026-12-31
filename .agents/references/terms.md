@@ -7,8 +7,9 @@ them. Add a token here before you use it.
 
 | Token                   | Meaning                                                    |
 | ----------------------- | ---------------------------------------------------------- |
-| `coordinator`           | The main agent. It spawns lanes, merges reports, commits.  |
+| `coordinator`           | The main agent, or a `ticket worker` for its issue. It spawns lanes, merges reports, commits. |
 | `lane`                  | One subagent with one narrow scope in a fan-out.           |
+| `ticket worker`         | A `my-audit` subagent that takes one issue. See [ticket worker](~/.agents/references/orchestration.md#ticket-worker). |
 | `chunk`                 | One drafted span of a document: the whole piece, or one section. |
 | `_my-explorer`          | Read-only research for one scoped question.                |
 | `_my-drafter`           | Writes one document from a brief, sources, and an outline. |
@@ -48,6 +49,9 @@ them for its job. A finding starts with `file:line`.
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `correctness`      | A `_my-reviewer` finding about logic, coverage, or secrets.                                                                            |
 | `clean code`       | A `_my-reviewer` finding that shrinks the diff.                                                                                        |
+| `filed`            | A `my-audit` finding that is in an issue.                                                                                              |
+| `listed`           | A `my-audit` finding that is reported with a reason and not filed.                                                                     |
+| `rejected`         | A `my-audit` finding that is not a real problem.                                                                                       |
 
 ## Checks
 

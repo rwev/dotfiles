@@ -7,7 +7,8 @@ description: >-
   TRIGGER — invoke whenever the user hands over a ticket or issue to
   complete (e.g. "pick up #42", "do this ticket", "work on PROJ-123").
   SKIP for a task with no ticket — use my-build. SKIP when the user wants
-  only a plan — use my-plan.
+  only a plan — use my-plan. SKIP for several unrelated tickets — use
+  my-audit.
 ---
 
 Ticket: the one, or the batch, that the user just gave, as a link, an ID, a

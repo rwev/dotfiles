@@ -8,8 +8,8 @@ override these defaults.
 
 - `_my-*` files are specialist agent roles. Dispatch them as native subagents.
 - `my-*` directories are skills. Invoke them as workflows.
-- `my-build`, `my-security`, `my-plan`, `my-research`, `my-review`, and
-  `my-write` need native subagents.
+- `my-audit`, `my-build`, `my-security`, `my-plan`, `my-research`, `my-review`,
+  and `my-write` need native subagents.
 - As the coordinator, stop as unsupported when a required role or subagent
   is missing.
 - Do not replace independent review with self-review.
@@ -65,7 +65,9 @@ override these defaults.
 ## Worktree
 
 Work in a Git worktree, one per session. All sessions share the main checkout,
-so only read there.
+so only read there. One exception: each
+[ticket worker](~/.agents/references/orchestration.md#ticket-worker) makes its
+own worktree.
 
 - Read, answer questions, and plan in the main checkout. Make the worktree just
   before your first edit. An edit is anything that changes a file in the repo or
