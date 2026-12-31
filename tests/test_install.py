@@ -444,7 +444,7 @@ class InstallerTests(unittest.TestCase):
         sandbox = settings['sandbox']
         self.assertEqual(sandbox['excludedCommands'], [
             'gh *', 'git push -u origin HEAD', 'git branch --set-upstream-to=*',
-            'bash ~/.agents/skills/my-worktrees/clean.sh *', 'mine *'])
+            'mine *'])
         self.assertEqual(sandbox['network']['allowedDomains'],
                          ['github.com', 'api.github.com', 'example.com'])
         self.assertEqual(sandbox['filesystem']['allowWrite'], ['/private/var/folders'])

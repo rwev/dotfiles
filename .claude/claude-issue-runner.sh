@@ -41,7 +41,6 @@ Environment:
   CLAUDE_WORKSPACE_DIR        Parent of the checkouts (default: /workspace).
   CLAUDE_BIN                  Claude CLI (default: ~/.local/bin/claude).
   CLAUDE_CODE_SUBAGENT_MODEL  Subagent model (default: sonnet).
-  GIT_RETRY_SECONDS           Wait before a retry on a Git lock (default: 1).
 USAGE
 }
 
@@ -87,9 +86,6 @@ missing=""
 (( BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 404 )) || missing+=", Bash 4.4 or newer"
 command -v flock > /dev/null || missing+=", flock"
 [[ -z "$missing" ]] || die "claude-issue-runner.sh runs only on Linux. Missing: ${missing#, }"
-
-# shellcheck source=../.agents/skills/my-worktrees/git-lib.sh
-. "$(dirname "$(realpath "$0")")/../.agents/skills/my-worktrees/git-lib.sh"
 
 meta_get() { jq -r "$1 // empty" "$META_FILE"; }
 
@@ -182,6 +178,16 @@ cleanup() {
   [[ -z "$CLAUDE_PID" ]] || stop_claude
 }
 
+is_clone_of() {
+  local url name pattern='^(https://([^/@]*@)?github\.com/|git@github\.com:|ssh://git@github\.com/)(.+)$'
+  url="$(git -C "$1" config remote.origin.url)" || return 1
+  url="$(LC_ALL=C tr '[:upper:]' '[:lower:]' <<< "$url")"
+  name="$(LC_ALL=C tr '[:upper:]' '[:lower:]' <<< "$2")"
+  url="${url%/}"
+  url="${url%.git}"
+  [[ "$url" =~ $pattern && "${BASH_REMATCH[3]}" == "$name" ]]
+}
+
 prepare_checkout() {
   local default lock
   exec {lock}> "$STEM.clone.lock"
@@ -190,8 +196,8 @@ prepare_checkout() {
     { printf 'Cannot clone %s\n' "$REPO" >&2; return 1; }
   exec {lock}>&-
   is_clone_of "$BASE_DIR" "$REPO" || { printf '%s is not a clone of %s\n' "$BASE_DIR" "$REPO" >&2; return 1; }
-  git_retry -C "$BASE_DIR" fetch --quiet origin --prune ||
-    { printf 'Warning: cannot fetch %s: %s\n' "$REPO" "$GIT_ERROR" >&2; return 0; }
+  git -C "$BASE_DIR" fetch --quiet origin --prune >&2 ||
+    { printf 'Warning: cannot fetch %s\n' "$REPO" >&2; return 0; }
   default="$(git -C "$BASE_DIR" symbolic-ref --quiet --short refs/remotes/origin/HEAD)" || return 0
   [[ "$(git -C "$BASE_DIR" branch --show-current)" == "${default#origin/}" ]] || return 0
   [[ -z "$(git -C "$BASE_DIR" status --porcelain)" ]] || return 0
