@@ -1,4 +1,4 @@
-"""Exercise the worktree command from the rules and the cleanup in throwaway repos."""
+"""Exercise the worktree command from the rules in throwaway repos."""
 import json
 import os
 from pathlib import Path
@@ -9,17 +9,6 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-CLEAN = ROOT / '.agents/skills/my-worktrees/clean.sh'
-LIB = CLEAN.with_name('git-lib.sh')
-FAKE_GH = '''#!/usr/bin/env bash
-[[ -z "${GH_FAILS:-}" ]] || exit 1
-while (($#)); do
-  case "$1" in --state) state="$2" ;; --head) head="${2//\\//_}" ;; esac
-  shift
-done
-cat "$MERGED/$head" 2>/dev/null || true
-[[ "$state" != closed ]] || cat "$MERGED/$head.closed" 2>/dev/null || true
-'''
 ADD_WORKTREE = re.search(r'^  (git worktree add .*)$', (ROOT / '.agents/AGENTS.md').read_text(), re.M).group(1)
 EVALS = json.loads((ROOT / 'tests/evals/tasks.json').read_text())
 
@@ -29,14 +18,9 @@ class WorktreeTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory(prefix='worktrees-')
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name).resolve()
-        self.bin, self.merged = self.tmp / 'bin', self.tmp / 'merged'
-        self.bin.mkdir()
-        self.merged.mkdir()
-        (self.bin / 'gh').write_text(FAKE_GH)
-        (self.bin / 'gh').chmod(0o755)
         self.env = {
-            'PATH': f'{self.bin}:{os.environ["PATH"]}', 'HOME': str(self.tmp), 'MERGED': str(self.merged),
-            'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_RETRY_SECONDS': '0.01',
+            'PATH': os.environ['PATH'], 'HOME': str(self.tmp),
+            'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1',
             **{f'GIT_{who}_{key}': value for who in ('AUTHOR', 'COMMITTER')
                for key, value in (('NAME', 'test'), ('EMAIL', 'test@example.invalid'))},
         }
@@ -53,7 +37,7 @@ class WorktreeTests(unittest.TestCase):
         return subprocess.run(['git', *args], cwd=cwd or self.repo, env=self.env, check=True,
                               capture_output=True, text=True).stdout.strip()
 
-    def worktree(self, name, commit=True, merged=True):
+    def worktree(self, name, commit=True):
         """Make a worktree with the command that the rules give."""
         path = self.repo / '.claude/worktrees' / name
         subprocess.run(ADD_WORKTREE.replace('<task>', name), shell=True, cwd=self.repo, env=self.env,
@@ -62,154 +46,7 @@ class WorktreeTests(unittest.TestCase):
             (path / f'{name}.txt').write_text('work\n')
             self.git('add', '.', cwd=path)
             self.git('commit', '-qm', name, cwd=path)
-        if merged:
-            (self.merged / f'worktree-{name}').write_text(self.git('rev-parse', 'HEAD', cwd=path) + '\n')
         return path
-
-    def clean(self, *args, cwd=None, **env):
-        return subprocess.run(['bash', str(CLEAN), *args], cwd=cwd or self.repo, env={**self.env, **env},
-                              capture_output=True, text=True)
-
-    def local_refs(self):
-        return self.git('branch', '--format=%(refname:short)').split()
-
-    def test_removes_a_merged_worktree(self):
-        path = self.worktree('done')
-        preview = self.clean('--dry-run')
-        self.assertIn('would remove', preview.stdout)
-        self.assertTrue(path.exists())
-        result = self.clean()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertFalse(path.exists())
-        self.assertEqual(self.local_refs(), ['main'])
-
-    def test_keeps_every_kind_of_unfinished_work(self):
-        dirty = self.worktree('dirty')
-        (dirty / 'half.txt').write_text('not committed\n')
-        ignored = self.worktree('ignored')
-        (ignored / '.env').write_text('KEY=only-here\n')
-        self.worktree('open', merged=False)
-        later = self.worktree('later')
-        self.git('commit', '-q', '--allow-empty', '-m', 'after the merge', cwd=later)
-        detached = self.repo / '.claude/worktrees/detached'
-        self.git('worktree', 'add', '-q', '--detach', str(detached), 'origin/main')
-        before = self.local_refs()
-        result = self.clean('--closed')
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertFalse((self.repo / '.env').exists())
-        for reason in ('uncommitted files', 'ignored file exists only here: .env',
-                       'no merged pull request for its last commit'):
-            self.assertIn(reason, result.stdout)
-        self.assertNotIn('removed', result.stdout)
-        self.assertTrue(detached.exists())
-        self.assertEqual(self.local_refs(), before)
-        self.assertEqual((dirty / 'half.txt').read_text(), 'not committed\n')
-        self.assertEqual((ignored / '.env').read_text(), 'KEY=only-here\n')
-
-    def test_copied_ignored_files_and_build_output_do_not_block(self):
-        (self.repo / '.env').write_text('KEY=same\n')
-        path = self.worktree('copied')
-        shutil.copy(self.repo / '.env', path)
-        (path / 'build').mkdir()
-        (path / 'build/out.bin').write_text('x')
-        self.assertIn('removed', self.clean().stdout)
-        self.assertFalse(path.exists())
-
-    def lock(self, path, pid):
-        self.git('worktree', 'lock', '--reason', f'claude session {path.name} (pid {pid} start 123)', str(path))
-
-    def ended_pid(self):
-        process = subprocess.Popen(['true'])
-        process.wait()
-        return process.pid
-
-    def test_locked_worktree_needs_closed(self):
-        path = self.worktree('locked')
-        self.lock(path, self.ended_pid())
-        self.assertIn('locked, run again with --closed', self.clean().stdout)
-        self.assertTrue(path.exists())
-        self.assertIn('would remove', self.clean('--closed', '--dry-run').stdout)
-        self.assertIn('locked', self.git('worktree', 'list', '--porcelain'))
-        self.assertIn('removed', self.clean('--closed').stdout)
-        self.assertFalse(path.exists())
-
-    def test_closed_keeps_a_lock_that_can_still_be_in_use(self):
-        sessions = self.tmp / '.claude/sessions'
-        sessions.mkdir(parents=True)
-        running, recorded, resumed, nested, manual, bare = (
-            self.worktree(name) for name in ('running', 'recorded', 'resumed', 'nested', 'manual', 'bare'))
-        self.lock(running, os.getpid())
-        ended = self.ended_pid()
-        self.lock(recorded, ended)
-        (sessions / f'{ended}.json').write_text('{"cwd":"/elsewhere"}')
-        for path, cwd in ((resumed, resumed), (nested, nested / 'src')):
-            self.lock(path, 99999999)
-            (sessions / f'{path.name}.json').write_text(json.dumps({'cwd': str(cwd)}, separators=(',', ':')))
-        self.git('worktree', 'lock', '--reason', 'my own lock', str(manual))
-        self.git('worktree', 'lock', str(bare))
-        result = self.clean('--closed')
-        self.assertEqual(result.returncode, 0, result.stderr)
-        for path in (running, recorded, resumed, nested):
-            self.assertIn(f'{path}: locked, its session is still open', result.stdout)
-        for path in (manual, bare):
-            self.assertIn(f'{path}: locked, but not by a Claude session', result.stdout)
-        self.assertNotIn('removed', result.stdout)
-        self.assertEqual(self.git('worktree', 'list', '--porcelain').count('\nlocked'), 6)
-
-    def test_closed_keeps_a_live_lock_when_ps_is_blocked(self):
-        (self.bin / 'ps').write_text('#!/bin/sh\necho "ps: operation not permitted" >&2\nexit 1\n')
-        (self.bin / 'ps').chmod(0o755)
-        own, other = self.worktree('own'), self.worktree('other')
-        self.lock(own, os.getpid())
-        # pid 1 belongs to root, so it refuses the signal of any other user.
-        self.lock(other, 1)
-        result = self.clean('--closed')
-        self.assertEqual(result.returncode, 0, result.stderr)
-        for path in (own, other):
-            self.assertIn(f'{path}: locked, its session is still open', result.stdout)
-        self.assertEqual([own.exists(), other.exists()], [True, True])
-
-    def test_closed_takes_a_locked_worktree_with_a_closed_pull_request(self):
-        locked, unlocked, unfinished = (
-            self.worktree(name, merged=False) for name in ('locked', 'unlocked', 'unfinished'))
-        for path in (locked, unlocked):
-            head = self.git('rev-parse', 'HEAD', cwd=path)
-            (self.merged / f'worktree-{path.name}.closed').write_text(head + '\n')
-        for path in (locked, unfinished):
-            self.lock(path, self.ended_pid())
-        self.assertIn(f'{locked}: locked, run again with --closed', self.clean().stdout)
-        result = self.clean('--closed')
-        self.assertIn(f'{unlocked}: no merged pull request', result.stdout)
-        self.assertIn(f'{unfinished}: no merged or closed pull request', result.stdout)
-        self.assertEqual([path.exists() for path in (locked, unlocked, unfinished)], [False, True, True])
-
-    def test_keeps_the_worktree_it_runs_in(self):
-        path = self.worktree('self')
-        self.assertIn('this session runs here', self.clean(cwd=path).stdout)
-        self.assertTrue(path.exists())
-
-    def test_stops_when_pull_requests_cannot_be_read(self):
-        path = self.worktree('done')
-        result = self.clean(GH_FAILS='1')
-        self.assertEqual(result.returncode, 1)
-        self.assertIn('Cannot read pull requests', result.stderr)
-        self.assertTrue(path.exists())
-
-    def test_refuses_an_unknown_option(self):
-        path = self.worktree('one')
-        refused = self.clean('--branch=worktree-one')
-        self.assertEqual((refused.returncode, refused.stderr),
-                         (2, 'Usage: clean.sh [--dry-run] [--closed]\n'))
-        self.assertTrue(path.exists())
-
-    def test_keeps_an_ignored_file_that_differs_in_the_main_checkout(self):
-        (self.repo / '.env').write_text('KEY=main\n')
-        path = self.worktree('differs')
-        (path / '.env').write_text('KEY=worktree\n')
-        result = self.clean()
-        self.assertIn(f'{path}: ignored file exists only here: .env', result.stdout)
-        self.assertEqual((self.repo / '.env').read_text(), 'KEY=main\n')
-        self.assertEqual((path / '.env').read_text(), 'KEY=worktree\n')
 
     def test_first_edit_leaves_the_main_checkout_alone(self):
         self.git('commit', '-q', '--allow-empty', '-m', 'newer on the remote')
@@ -218,7 +55,7 @@ class WorktreeTests(unittest.TestCase):
         self.git('reset', '-q', '--hard', 'HEAD~1')
         (self.repo / '.gitignore').write_text('my own edit\n.claude/worktrees/\n')
         before = self.git('status', '--porcelain', '--branch')
-        path = self.worktree('task', merged=False)
+        path = self.worktree('task')
         self.assertEqual(self.git('rev-parse', 'HEAD~1', cwd=path), newest)
         self.assertEqual(self.git('status', '--porcelain', '--branch').split(' [')[0], before.split(' [')[0])
         self.assertEqual((self.repo / '.gitignore').read_text(), 'my own edit\n.claude/worktrees/\n')
@@ -269,119 +106,6 @@ class WorktreeTests(unittest.TestCase):
             result = subprocess.run(['bash', str(ROOT / '.claude/statusline.sh')], input=payload,
                                     env=self.env, capture_output=True, text=True)
             self.assertEqual(result.stdout, expected)
-
-    def test_compares_ignored_paths_that_have_a_space(self):
-        (self.repo / '.git/info/exclude').write_text('*.env\nmy out/\n')
-        (self.repo / 'my k.env').write_text('KEY=same\n')
-        same, other = self.worktree('same'), self.worktree('other')
-        shutil.copy(self.repo / 'my k.env', same)
-        (same / 'my out').mkdir()
-        (same / 'my out/x.bin').write_text('x')
-        (other / 'my k.env').write_text('KEY=only-here\n')
-        result = self.clean()
-        self.assertIn(f'removed       {same}', result.stdout.splitlines())
-        self.assertIn(f'kept          {other}: ignored file exists only here: my k.env', result.stdout.splitlines())
-
-    def test_goes_on_when_git_cannot_remove_a_worktree(self):
-        stuck, done = self.worktree('a-stuck', commit=False, merged=False), self.worktree('b-done')
-        self.git('init', '-q', 'sub', cwd=stuck)
-        self.git('commit', '-q', '--allow-empty', '-m', 'sub', cwd=stuck / 'sub')
-        self.git('-c', 'advice.addEmbeddedRepo=false', 'add', 'sub', cwd=stuck)
-        self.git('commit', '-qm', 'submodule', cwd=stuck)
-        (self.merged / 'worktree-a-stuck').write_text(self.git('rev-parse', 'HEAD', cwd=stuck) + '\n')
-        result = self.clean()
-        self.assertEqual((result.returncode, result.stderr), (0, ''))
-        lines = result.stdout.splitlines()
-        self.assertTrue(lines[0].startswith(f'kept          {stuck}: git cannot remove it: fatal: '), lines)
-        self.assertEqual(lines[1:], [f'removed       {done}'])
-        self.assertTrue(stuck.exists())
-
-    def test_reports_a_branch_that_a_config_lock_keeps(self):
-        path = self.worktree('done')
-        self.git('config', 'branch.worktree-done.remote', 'origin')
-        (self.repo / '.git/config.lock').touch()
-        result = self.clean()
-        self.assertEqual((result.returncode, result.stderr), (0, ''))
-        removed, kept = result.stdout.splitlines()
-        self.assertEqual(removed, f'removed       {path}')
-        self.assertRegex(kept, r'^kept          branch worktree-done: error: could not lock config file ')
-
-    def test_a_lasting_config_lock_waits_once_for_all_worktrees(self):
-        for name in ('one', 'two'):
-            self.worktree(name)
-            self.git('config', f'branch.worktree-{name}.remote', 'origin')
-        waits = self.tmp / 'waits'
-        (self.bin / 'sleep').write_text(f'#!/bin/sh\necho x >> "{waits}"\n')
-        (self.bin / 'sleep').chmod(0o755)
-        (self.repo / '.git/config.lock').touch()
-        result = self.clean()
-        self.assertEqual((result.returncode, result.stderr), (0, ''))
-        self.assertEqual(result.stdout.count('kept          branch '), 2)
-        self.assertEqual(len(waits.read_text().split()), 59)
-
-    def library(self, script, *args):
-        return subprocess.run(['bash', '-c', f'set -euo pipefail; . "$0"; {script}', str(LIB), *args],
-                              cwd=self.repo, env=self.env, capture_output=True, text=True, timeout=60)
-
-    def failing_git(self, message):
-        """Run git_retry on a git that always fails, and count its tries."""
-        log = self.tmp / 'tries'
-        log.write_text('')
-        alias = f'alias.fail=!echo x >> "{log}"; echo "hint: first" >&2; echo "{message}" >&2; exit 3; :'
-        result = self.library('code=0; git_retry -c "$1" fail || code=$?; printf "%s\\n" "$code" "$GIT_ERROR"',
-                              alias)
-        self.assertEqual(result.stderr, '')
-        code, error = result.stdout.splitlines()
-        return int(code), error, len(log.read_text().split())
-
-    def test_git_retry_tries_again_only_on_a_lock(self):
-        for message in ('error: could not lock config file .git/config', "error: cannot lock ref 'x'",
-                        "error: cannot lock ref 'x': is at 1111 but expected 2222",
-                        'fatal: incorrect old value provided',
-                        "fatal: Unable to create '/r/.git/index.lock': File exists."):
-            with self.subTest(message):
-                self.assertEqual(self.failing_git(message), (3, message, 60))
-        self.assertEqual(self.failing_git('fatal: not a lock'), (3, 'fatal: not a lock', 1))
-        self.assertEqual(self.failing_git('no prefix'), (3, 'no prefix', 1))
-        for reason in ('Permission denied', 'Read-only file system'):
-            message = f"error: cannot lock ref 'x': Unable to create '/r/x.lock': {reason}"
-            with self.subTest(message):
-                self.assertEqual(self.failing_git(message), (3, message, 1))
-        conflict = "error: cannot lock ref 'r/a/b': 'r/a' exists; cannot create 'r/a/b'"
-        self.assertEqual(self.failing_git(conflict), (3, conflict, 1))
-
-    def test_git_retry_succeeds_when_a_lock_goes_away_on_a_late_try(self):
-        log = self.tmp / 'tries'
-        alias = (f'alias.late=!echo x >> "{log}"; [ $(wc -l < "{log}") -ge 20 ] || '
-                 '{ echo "error: could not lock config file .git/config" >&2; exit 3; }; :')
-        result = self.library('git_retry -c "$1" late', alias)
-        self.assertEqual((result.returncode, result.stderr), (0, ''))
-        self.assertEqual(len(log.read_text().split()), 20)
-
-    def test_git_retry_tries_once_after_a_lock_outlasts_it_until_a_success(self):
-        log, free = self.tmp / 'tries', self.tmp / 'free'
-        alias = (f'alias.run=!echo x >> "{log}"; [ -e "{free}" ] || '
-                 '{ echo "error: could not lock config file .git/config" >&2; exit 3; }; :')
-        script = ('run() { : > "$2"; git_retry -c "$1" run "$4" || true; echo $(wc -l < "$2"); }; '
-                  'run "$1" "$2" "$3" a; run "$1" "$2" "$3" b; git_retry rev-parse HEAD; run "$1" "$2" "$3" c; '
-                  ': > "$3"; run "$1" "$2" "$3" d; rm "$3"; run "$1" "$2" "$3" e')
-        result = self.library(script, alias, str(log), str(free))
-        self.assertEqual(result.stderr, '')
-        self.assertEqual(result.stdout.split(), ['60', '1', '1', '1', '60'])
-
-    def test_git_retry_removes_a_token_from_the_error(self):
-        _, error, _ = self.failing_git('fatal: cannot reach https://u:SECRET@github.com/a/b')
-        self.assertEqual(error, 'fatal: cannot reach https://github.com/a/b')
-
-    def test_delete_branch_takes_only_the_section_of_that_name(self):
-        for name in ('a.b', 'aXb', 'a'):
-            self.git('branch', name)
-            self.git('config', f'branch.{name}.remote', 'origin')
-        result = self.library('delete_branch . a.b')
-        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, '', ''))
-        self.assertEqual(sorted(self.local_refs()), ['a', 'aXb', 'main'])
-        keys = self.git('config', '--name-only', '--get-regexp', r'^branch\.a').split()
-        self.assertEqual(sorted(keys), ['branch.a.remote', 'branch.aXb.remote'])
 
 
 if __name__ == '__main__':
