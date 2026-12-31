@@ -156,6 +156,19 @@ class WorktreeTests(unittest.TestCase):
         self.assertNotIn('removed', result.stdout)
         self.assertEqual(self.git('worktree', 'list', '--porcelain').count('\nlocked'), 6)
 
+    def test_closed_keeps_a_live_lock_when_ps_is_blocked(self):
+        (self.bin / 'ps').write_text('#!/bin/sh\necho "ps: operation not permitted" >&2\nexit 1\n')
+        (self.bin / 'ps').chmod(0o755)
+        own, other = self.worktree('own'), self.worktree('other')
+        self.lock(own, os.getpid())
+        # pid 1 belongs to root, so it refuses the signal of any other user.
+        self.lock(other, 1)
+        result = self.clean('--closed')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for path in (own, other):
+            self.assertIn(f'{path}: locked, its session is still open', result.stdout)
+        self.assertEqual([own.exists(), other.exists()], [True, True])
+
     def test_closed_takes_a_locked_worktree_with_a_closed_pull_request(self):
         locked, unlocked, unfinished = (
             self.worktree(name, merged=False) for name in ('locked', 'unlocked', 'unfinished'))

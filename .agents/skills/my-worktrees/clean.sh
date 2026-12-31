@@ -45,12 +45,13 @@ is_finished() {
 
 # Print why a lock must stay. A headless Claude session leaves its lock behind.
 # A sandbox hides other processes, so a session record also counts as open.
+# It can also refuse a signal, so only "No such process" shows that a process ended.
 lock_in_use() {
   local path="$1" pid sessions="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sessions"
   pid="$(sed -nE 's/^claude (agent|session) .*\(pid ([0-9]+).*/\2/p' <<< "$2")"
   if [[ -z "$pid" ]]; then
     printf 'locked, but not by a Claude session'
-  elif ps -p "$pid" > /dev/null 2>&1 || [[ -e "$sessions/$pid.json" ]] ||
+  elif [[ "$(LC_ALL=C; kill -0 "$pid" 2>&1)" != *'No such process'* ]] || [[ -e "$sessions/$pid.json" ]] ||
     grep -qsF -e "\"cwd\":\"$path\"" -e "\"cwd\":\"$path/" "$sessions"/*.json; then
     printf 'locked, its session is still open'
   fi
