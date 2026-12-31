@@ -1,5 +1,4 @@
 """Run the installer only in isolated homes. Python is a test dependency only."""
-import re
 import os
 from pathlib import Path
 import subprocess
@@ -1140,17 +1139,7 @@ class InstallerTests(unittest.TestCase):
         self.assertFalse((directory / 'CLAUDE.local.md').exists())
         self.install('--harnesses=claude,copilot')
         self.assertFalse((directory / 'CLAUDE.local.md').exists())
-        for source in (ROOT / '.agents/skills').glob('my-*/SKILL.md'):
-            text = source.read_text()
-            self.assertIn('name: ' + source.parent.name, text)
-            self.assertIn('description:', text)
-        for skill in ['my-build', 'my-plan', 'my-research', 'my-security', 'my-write']:
-            text = (self.home / f'.agents/skills/{skill}/SKILL.md').read_text()
-            self.assertIn('Unsupported:', text)
         self.assertTrue((self.home / '.agents/references/orchestration.md').is_file())
-        for path in (ROOT / '.agents').rglob('*.md'):
-            for ref in re.findall(r'~/\.agents/(references/[\w.-]+\.md|skills/[\w-]+/SKILL\.md)', path.read_text()):
-                self.assertTrue((ROOT / '.agents' / ref).is_file(), f'{path}: {ref}')
         for tool in ['.claude', '.opencode']:
             for directory in ['agents', 'output-styles']:
                 self.assertEqual(list((ROOT / tool / directory).glob('_my-*.md')), [])

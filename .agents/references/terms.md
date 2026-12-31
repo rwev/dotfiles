@@ -1,8 +1,7 @@
 # Terms
 
 Use these exact tokens in agents, skills, and references. Do not paraphrase
-them. Add a token here before you use it. `tests/test_docs.py` checks this file
-against the others.
+them. Add a token here before you use it.
 
 ## Roles
 

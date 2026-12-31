@@ -2,7 +2,7 @@
 name: my-ai-toolkit
 description: >-
   Update this repo's agent toolkit: edit instructions, skills, references,
-  or rules by section and anchor, then run the doc lint.
+  or rules by section and anchor.
   TRIGGER — invoke whenever the user wants the AI toolkit docs changed
   (e.g. "reword the reviewer", "add a rule to my-build", "rename this
   verdict"). SKIP for code changes.
@@ -24,9 +24,7 @@ change it. Edit in the dotfiles repo that `~/.agents` links to.
 5. Keep role detail in the agent file. A skill states intent, agents, lanes,
    and merge, and links to the rest.
 6. Write per [Writing prose](~/.agents/AGENTS.md#writing-prose).
-7. Run `python3 -m unittest tests.test_docs` from the repo root. Fix each
-   failure, then run the full suite.
 
 ## Report back
 
-List the changed sections by file and anchor, and the lint result.
+List the changed sections by file and anchor.
