@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Run Claude headless on GitHub issues or on a task. See usage below.
+# macOS runs this with Bash 3.2: use no Bash 4 feature, and guard each array that can be empty.
 set -euo pipefail
 
 CLAUDE_BIN="${CLAUDE_BIN:-$HOME/.local/bin/claude}"
@@ -81,53 +82,63 @@ while [[ $# -gt 0 ]]; do
   shift 2
 done
 
-missing=""
-[[ $OSTYPE == linux* ]] || missing+=", Linux"
-(( BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 404 )) || missing+=", Bash 4.4 or newer"
-command -v flock > /dev/null || missing+=", flock"
-[[ -z "$missing" ]] || die "claude-issue-runner.sh runs only on Linux. Missing: ${missing#, }"
+case "$OSTYPE" in
+  linux*) LOCKER=(flock) WAIT_FLAG=-w ;;
+  darwin*) LOCKER=(lockf -s) WAIT_FLAG=-t ;;
+  *) die "claude-issue-runner.sh runs only on Linux and macOS, not on $OSTYPE" ;;
+esac
+command -v "${LOCKER[0]}" > /dev/null || die "claude-issue-runner.sh needs ${LOCKER[0]}, which is not on PATH"
 
 meta_get() { jq -r "$1 // empty" "$META_FILE"; }
 
+lower() { LC_ALL=C tr '[:upper:]' '[:lower:]' <<< "$1"; }
+
+read_issues() {
+  local line
+  ISSUES=()
+  while IFS= read -r line; do ISSUES+=("$line"); done
+}
+
 if [[ -n "$RESUME_META" ]]; then
   [[ -z "$REPO" ]] && (( ! ${#ISSUES[@]} )) || die "--resume reads the repo and the issues from the metadata"
-  META_FILE="$(realpath -e -- "$RESUME_META")" || die "Metadata not found: $RESUME_META"
+  [[ -e "$RESUME_META" ]] && META_FILE="$(realpath -- "$RESUME_META")" || die "Metadata not found: $RESUME_META"
   jq -e 'type == "object"' "$META_FILE" >/dev/null 2>&1 || die "Metadata is not a JSON object: $META_FILE"
   REPO="$(meta_get .repo)"
-  mapfile -t ISSUES < <(meta_get '.issues[]?')
+  read_issues < <(meta_get '.issues[]?')
 else
   [[ -n "$REPO" ]] && { (( ${#ISSUES[@]} )) || [[ -n "$TASK" ]]; } ||
     { usage >&2; die "Give --repo with --issue or --task, or give --resume"; }
 fi
 [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "Invalid repo: $REPO"
-for issue in "${ISSUES[@]}"; do
+for issue in ${ISSUES[@]+"${ISSUES[@]}"}; do
   [[ "$issue" =~ ^[1-9][0-9]*$ ]] || die "Invalid issue number: $issue"
 done
 # The sorted order keeps two batches from each holding a lock that the other needs.
-(( ! ${#ISSUES[@]} )) || mapfile -t ISSUES < <(printf '%s\n' "${ISSUES[@]}" | sort -nu)
+(( ! ${#ISSUES[@]} )) || read_issues < <(printf '%s\n' "${ISSUES[@]}" | sort -nu)
 
 mkdir -p "$SESSIONS_DIR"
 SESSIONS_DIR="$(cd "$SESSIONS_DIR" && pwd)"
 BASE_DIR="$WORKSPACE_DIR/${REPO#*/}"
 STEM="$SESSIONS_DIR/${REPO/\//--}"
-STAMP="$(date -u +%Y%m%dT%H%M%S.%3NZ)"
+# BSD date has no milliseconds.
+STAMP="$(jq -nr 'now | "\(floor | strftime("%Y%m%dT%H%M%S")).\((. * 1000 | floor) % 1000 + 1000 | tostring | .[1:])Z"')"
 [[ -n "$RESUME_META" ]] || META_FILE="$STEM-${ISSUES[0]:-task-$STAMP-$$}.json"
 RUN_LOG="${META_FILE%.json}-$STAMP-run.json"
 
 take_lock() {
-  local fd
-  exec {fd}> "$1"
-  flock -w 2 "$fd" || die "Another run holds the lock: $1"
+  local fd=$((10 + ${#LOCKS[@]}))
+  eval "exec $fd> \"\$1\""
+  "${LOCKER[@]}" "$WAIT_FLAG" 2 "$fd" || die "Another run holds the lock: $1"
   LOCKS+=("$fd")
 }
 
 # A child that stays alive, such as a daemon, must not keep a lock.
 close_locks() {
   local fd
-  for fd in "${LOCKS[@]}"; do exec {fd}>&-; done
+  for fd in "${LOCKS[@]}"; do eval "exec $fd>&-"; done
 }
 
-for issue in "${ISSUES[@]}"; do take_lock "$STEM-$issue.lock"; done
+for issue in ${ISSUES[@]+"${ISSUES[@]}"}; do take_lock "$STEM-$issue.lock"; done
 (( ${#ISSUES[@]} )) || take_lock "${META_FILE%.json}.lock"
 
 if [[ -n "$RESUME_META" ]]; then
@@ -135,6 +146,8 @@ if [[ -n "$RESUME_META" ]]; then
   [[ -n "$SESSION_ID" ]] || die "Metadata has no session_id: $META_FILE"
   MODEL="${MODEL:-$(meta_get .model)}"
   EFFORT="${EFFORT:-$(meta_get .effort)}"
+elif [[ $OSTYPE == darwin* ]]; then
+  SESSION_ID="$(lower "$(uuidgen)")"
 else
   SESSION_ID="$(cat /proc/sys/kernel/random/uuid)"
 fi
@@ -149,7 +162,7 @@ save_meta() {
     --arg status "$1" --arg note "$2" --arg model "$MODEL" --arg effort "$EFFORT" \
     --arg run_log "$RUN_LOG" --argjson extra "${3:-"{}"}" \
     '{$meta, $repo, issues: ($ARGS.positional | map(tonumber)), $session_id, $status, $note, $model, $effort,
-      $run_log, updated_at: (now | todate)} + $extra' --args "${ISSUES[@]}" > "$tmp"
+      $run_log, updated_at: (now | todate)} + $extra' --args ${ISSUES[@]+"${ISSUES[@]}"} > "$tmp"
   mv "$tmp" "$META_FILE"
   STATUS="$1"
 }
@@ -172,29 +185,33 @@ stop_claude() {
 }
 
 cleanup() {
+  local code=$?
   trap - EXIT
   trap '' INT TERM HUP
   [[ "$STATUS" != running ]] || save_meta interrupted "The runner stopped before Claude finished" || true
   [[ -z "$CLAUDE_PID" ]] || stop_claude
+  # Bash 3.2 exits 0 after a fatal expansion error, and 0 means completed.
+  (( code )) || [[ "$STATUS" == completed ]] || exit 1
 }
 
 is_clone_of() {
   local url name pattern='^(https://([^/@]*@)?github\.com/|git@github\.com:|ssh://git@github\.com/)(.+)$'
   url="$(git -C "$1" config remote.origin.url)" || return 1
-  url="$(LC_ALL=C tr '[:upper:]' '[:lower:]' <<< "$url")"
-  name="$(LC_ALL=C tr '[:upper:]' '[:lower:]' <<< "$2")"
+  url="$(lower "$url")"
+  name="$(lower "$2")"
   url="${url%/}"
   url="${url%.git}"
   [[ "$url" =~ $pattern && "${BASH_REMATCH[3]}" == "$name" ]]
 }
 
 prepare_checkout() {
-  local default lock
-  exec {lock}> "$STEM.clone.lock"
-  flock "$lock"
-  [[ -e "$BASE_DIR" ]] || gh repo clone "$REPO" "$BASE_DIR" >&2 {lock}>&- ||
+  local default
+  # Errexit is off here, because the caller tests the result of this function.
+  exec 9> "$STEM.clone.lock" || return 1
+  "${LOCKER[@]}" 9 || return 1
+  [[ -e "$BASE_DIR" ]] || gh repo clone "$REPO" "$BASE_DIR" >&2 9>&- ||
     { printf 'Cannot clone %s\n' "$REPO" >&2; return 1; }
-  exec {lock}>&-
+  exec 9>&-
   is_clone_of "$BASE_DIR" "$REPO" || { printf '%s is not a clone of %s\n' "$BASE_DIR" "$REPO" >&2; return 1; }
   git -C "$BASE_DIR" fetch --quiet origin --prune >&2 ||
     { printf 'Warning: cannot fetch %s\n' "$REPO" >&2; return 0; }
@@ -251,8 +268,10 @@ classify() {
 
 # Claude reports the pull request, so check that it is one of this repo and of this run.
 is_run_pr() {
-  local number="${1,,}" pr
-  number="${number#"https://github.com/${REPO,,}/pull/"}"
+  local number repo pr
+  number="$(lower "$1")"
+  repo="$(lower "$REPO")"
+  number="${number#"https://github.com/$repo/pull/"}"
   [[ "$number" =~ ^[0-9]+$ ]] || return 1
   pr="$(gh pr view "$1" --json state,mergedAt)" || return 1
   jq -e --arg since "$STARTED" '.state == "OPEN" or (.state == "MERGED" and .mergedAt >= $since)' <<< "$pr" >/dev/null

@@ -587,8 +587,9 @@ that line, `git add .` in the main checkout stages the worktrees.
 
 `~/.claude/claude-issue-runner.sh` runs Claude on GitHub issues, or on a task,
 with nobody at the terminal. A driver bot starts it and reads the exit code and
-the JSON on stdout. It needs `claude`, `gh`, `git`, `jq`, and `flock`, so it is
-for Linux only. It runs Claude with `--dangerously-skip-permissions`.
+the JSON on stdout. It runs on Linux and macOS. It needs `claude`, `gh`, `git`,
+and `jq`. Linux also needs `flock`. It runs Claude with
+`--dangerously-skip-permissions`.
 
 ```bash
 ~/.claude/claude-issue-runner.sh --repo owner/name --issue 42
@@ -618,6 +619,8 @@ for Linux only. It runs Claude with `--dangerously-skip-permissions`.
 - The runner waits for background subagents with no time limit. To set one, set
   `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` in milliseconds. Other `claude -p` runs
   keep the 30-minute setting.
+- On macOS, set `CLAUDE_WORKSPACE_DIR` and `CLAUDE_SESSIONS_DIR`. Their defaults
+  are under `/workspace`, which macOS does not let you create.
 
 Run it with `--help` for each option and environment variable.
 
