@@ -45,11 +45,11 @@ Environment:
 USAGE
 }
 
-SCHEMA='{"type":"object","required":["outcome","summary"],"properties":{
+SCHEMA='{"type":"object","required":["outcome","summary","pr_url"],"properties":{
   "outcome":{"enum":["completed","needs_input","stopped"],
     "description":"completed: the work is done, and its pull request is open if it changed a repo. needs_input: a decision needs the user. stopped: you cannot finish."},
   "summary":{"type":"string","description":"What you did, the check results, and the follow-ups."},
-  "pr_url":{"type":"string","description":"The pull request of this work. Leave it out when there is none."},
+  "pr_url":{"type":["string","null"],"description":"The pull request of this work, or null when there is none."},
   "questions":{"type":"array","items":{"type":"string"},
     "description":"One entry per open question, with its context, options, and your recommendation. Each must be clear without the rest of the answer."}}}'
 
@@ -236,7 +236,8 @@ classify() {
     if length != 1 or (.[0] | type != "object" or .type != "result") then "error"
     else .[0]
       | if .api_error_status == 429 then "limit"
-        elif .is_error or $exit != 0 or .stop_reason == "refusal" or (.structured_output | type != "object") then "error"
+        elif .stop_reason == "refusal" then "refusal"
+        elif .is_error or $exit != 0 or (.structured_output | type != "object") then "error"
         elif .structured_output | .outcome == "needs_input" or (.questions | length) > 0 then "needs_input"
         else .structured_output.outcome end
     end' "$RUN_LOG" 2>/dev/null || echo error
@@ -263,6 +264,7 @@ VERDICT="$(classify)"
 TEXT="$(jq -r '.result // empty' "$RUN_LOG" 2>/dev/null)" || TEXT=""
 case "$VERDICT" in
   limit) finish 42 paused_usage_limit "$TEXT" ;;
+  refusal) finish 1 error "$MODEL refused the request" ;;
   error)
     TEXT="${TEXT:-$(tail -c 2000 "$RUN_LOG")}"$'\n'"$(tail -c 2000 "${RUN_LOG%.json}.err")"
     finish 1 error "claude exit code $CLAUDE_EXIT: ${TEXT:0:2000}" ;;

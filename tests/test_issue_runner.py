@@ -146,6 +146,7 @@ class IssueRunnerTests(unittest.TestCase):
                          {'env': {'CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS': '0'}})
         schema = json.loads(self.call(1, 'args').split('--json-schema\n')[1].split('\n--append-system-prompt')[0])
         self.assertEqual(schema['properties']['outcome']['enum'], ['completed', 'needs_input', 'stopped'])
+        self.assertIn('pr_url', schema['required'])
         self.assertIn('--dangerously-skip-permissions', self.call(1, 'args'))
         self.assertIn('Never merge a pull request.', self.call(1, 'args'))
         self.assertEqual(self.call(1, 'subagent'), 'sonnet')
@@ -211,7 +212,7 @@ class IssueRunnerTests(unittest.TestCase):
             ('rate limit', dict(is_error=True, api_error_status=429, result=limit, exit_code=1),
              42, 'paused_usage_limit', limit),
             ('is_error', dict(is_error=True, result='API Error: 500'), 1, 'error', 'API Error: 500'),
-            ('refusal', dict(stop_reason='refusal'), 1, 'error', 'claude exit code 0'),
+            ('refusal', dict(stop_reason='refusal'), 1, 'error', 'opus refused the request'),
             ('exit code', dict(exit_code=3), 1, 'error', 'claude exit code 3'),
             ('no structured output', dict(structured_output=None), 1, 'error', 'Done.'),
             ('empty', dict(raw=''), 1, 'error', 'claude exit code 0'),
