@@ -22,19 +22,19 @@ install_with_package_manager() {
 }
 
 install_packages() {
-  local packages=()
+  local packages=() name
 
-  command -v zsh &>/dev/null  || packages+=(zsh)
-  command -v fzf &>/dev/null  || packages+=(fzf)
-  command -v git &>/dev/null  || packages+=(git)
-  command -v jq  &>/dev/null  || packages+=(jq)   # required by agent installation
+  # jq is required by agent installation.
+  for name in zsh fzf git jq; do
+    if command -v "$name" &>/dev/null; then
+      unchanged "$name"
+    else
+      packages+=("$name")
+    fi
+  done
 
-  if [[ ${#packages[@]} -eq 0 ]]; then
-    success "zsh, fzf, git, and jq are already installed"
-    return
-  fi
+  [[ ${#packages[@]} -gt 0 ]] || return 0
 
-  info "Installing: ${packages[*]}"
   if [[ -z "$PACKAGE_MANAGER" ]]; then
     error "No supported package manager found. Install zsh, fzf, git, and jq manually."
     exit 1
@@ -46,36 +46,41 @@ install_packages() {
     error "$PACKAGE_MANAGER install failed — install required packages manually"
     exit 1
   fi
+  for name in "${packages[@]}"; do
+    changed add "$name" "$PACKAGE_MANAGER"
+  done
 }
 
 # Install optional display tools
 install_pretty_print_tools() {
-  local packages=()
-
-  command -v bat &>/dev/null || command -v batcat &>/dev/null || packages+=(bat)
-
-  if [[ ${#packages[@]} -eq 0 ]]; then
-    success "bat already installed"
+  if command -v bat &>/dev/null || command -v batcat &>/dev/null; then
+    unchanged bat
+  elif [[ -z "$PACKAGE_MANAGER" ]]; then
+    warn "No supported package manager found — install bat manually if wanted"
+  elif install_with_package_manager bat; then
+    changed add bat "$PACKAGE_MANAGER"
   else
-    info "Installing: ${packages[*]}"
-    if [[ -n "$PACKAGE_MANAGER" ]]; then
-      install_with_package_manager "${packages[@]}" || warn "Failed to install ${packages[*]} — install manually if wanted"
-    else
-      warn "No supported package manager found — install bat manually if wanted"
-    fi
+    warn "Failed to install bat — install manually if wanted"
   fi
 
   if command -v glow &>/dev/null; then
-    success "glow already installed"
+    unchanged glow
     return
   fi
 
-  info "Installing glow (markdown renderer)"
   if [[ "$PACKAGE_MANAGER" == brew || "$PACKAGE_MANAGER" == pacman || "$PACKAGE_MANAGER" == dnf ]]; then
-    install_with_package_manager glow || warn "Failed to install glow — install manually: https://github.com/charmbracelet/glow"
+    if install_with_package_manager glow; then
+      changed add glow "$PACKAGE_MANAGER"
+    else
+      warn "Failed to install glow — install manually: https://github.com/charmbracelet/glow"
+    fi
   elif command -v snap &>/dev/null; then
     # Not in Debian/Ubuntu's apt archives; Charm ships it via snap instead.
-    run sudo snap install glow || warn "Failed to install glow via snap — install manually: https://github.com/charmbracelet/glow"
+    if run sudo snap install glow; then
+      changed add glow snap
+    else
+      warn "Failed to install glow via snap — install manually: https://github.com/charmbracelet/glow"
+    fi
   else
     warn "glow not available via a supported package manager — install manually: https://github.com/charmbracelet/glow"
   fi

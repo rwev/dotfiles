@@ -19,17 +19,17 @@ Agents that change this checkout read [AGENTS.md](AGENTS.md).
 
 ## Install
 
-A run with no module flags is a dry run of every module. It writes nothing.
-Use `--everything` to install every module.
+A run with no module flags is a preview of every module. It writes nothing.
+Use `--all` to install every module.
 
 ```bash
 git clone https://github.com/you/dotfiles.git ~/dotfiles
-bash ~/dotfiles/install.sh               # preview
-bash ~/dotfiles/install.sh --everything  # install
+bash ~/dotfiles/install.sh        # preview
+bash ~/dotfiles/install.sh --all  # install
 ```
 
-`--everything` cannot be combined with module flags or `--agents-only`.
-`--everything --dry-run` previews every module.
+Do not combine `--all` with module flags. `--all --dry-run` previews every
+module.
 
 Re-login (or `exec zsh`) to start using zsh.
 
@@ -38,17 +38,25 @@ option, and environment variable. It changes nothing.
 
 ### Dry run first
 
-`--dry-run` writes nothing. It previews only the selected modules.
-The packages preview exits when zsh, fzf, git, or jq is missing and no
-supported package manager is on `PATH`. Later modules are not previewed.
+`--dry-run` (or `-n`) previews the selected modules. It changes nothing.
 
 ```bash
 bash ~/dotfiles/install.sh --dry-run
+bash ~/dotfiles/install.sh --zshrc -n
 ```
 
-A dry run prints `Would install modules:` and the selected names.
-A real run prints `Installed modules:` and the selected names.
-With no module flags or with `--everything`, those names are `packages, pretty, zshrc, git, agents, shell, antidote`.
+A preview compares the current content with the new content. It names only what
+a real run would change. It ends with the command that applies it:
+
+```text
+Dry run complete. Nothing changed. To apply: bash install.sh --zshrc --agents
+```
+
+- To compare JSON settings, the preview uses a temporary directory. It removes
+  that directory.
+- Without jq, the preview cannot compare JSON settings, and it says so.
+- The packages preview exits when zsh, fzf, git, or jq is missing and no
+  supported package manager is on `PATH`. Later modules are not previewed.
 
 ### Choose modules
 
@@ -56,59 +64,152 @@ Pass one or more module flags to install only those modules.
 The installer uses the order below, not the flag order.
 A module does not install another module.
 
-| Flag         | What it does                                                                                                        |
-| ------------ | ------------------------------------------------------------------------------------------------------------------- |
-| `--packages` | Install missing zsh, fzf, git, and jq.                                                                              |
-| `--pretty`   | Install bat and glow when a supported package manager can.                                                          |
-| `--zshrc`    | Link the tracked zshrc to `~/.zshrc.core`. Link `~/.zsh_plugins.txt`. Make `~/.zshrc` source `"$HOME/.zshrc.core"`. |
-| `--git`      | Link `.gitconfig` to `~/.gitconfig`.                                                                                |
-| `--agents`   | Install the shared layer and the selected harnesses.                                                                |
-| `--shell`    | Add zsh to `/etc/shells` when needed. Run `chsh` when `$SHELL` is not already zsh.                                  |
-| `--antidote` | Clone antidote when it is missing.                                                                                  |
+| Flag            | What it does                                                                                                        |
+| --------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `--packages`    | Install missing zsh, fzf, git, and jq.                                                                              |
+| `--viewers`     | Install bat and glow when a supported package manager can.                                                          |
+| `--zshrc`       | Link the tracked zshrc to `~/.zshrc.core`. Link `~/.zsh_plugins.txt`. Make `~/.zshrc` source `"$HOME/.zshrc.core"`. |
+| `--gitconfig`   | Link `.gitconfig` to `~/.gitconfig`.                                                                                |
+| `--agents`      | Install the shared layer and the selected harnesses.                                                                |
+| `--login-shell` | Add zsh to `/etc/shells` when needed. Run `chsh` when `$SHELL` is not already zsh.                                  |
+| `--antidote`    | Clone antidote when it is missing.                                                                                  |
 
 - `--zshrc` does not install packages, change the login shell, or clone antidote.
-- `--git` does not install the git binary.
+- `--gitconfig` does not install the git binary.
 - `--agents` does not install jq.
-- jq must be on `PATH` for the agents module. A dry run without jq prints a
-  warning and still previews every module.
 
-Duplicate flags are accepted. An unknown argument fails.
-The installer prints `Unknown argument:`.
-
-`--agents-only` is an alias for only the agents module.
-It still works with `--dry-run` and `--tools`.
-Combining it with a different module flag is an error.
-The installer prints `--agents-only cannot be combined with other module flags`.
-`--agents` selects the same module, so `--agents-only --agents` is accepted.
-Use `--agents` to combine agents with other modules.
-
-`--tools` selects harnesses.
-It defaults to `claude,grok` when the agents module runs.
-`--tools` replaces that default.
-An unknown tool fails. The installer prints `Unknown tool:`.
-An empty list, a leading comma, a trailing comma, or `,,` fails first.
-The installer prints `Invalid tool list:`.
-Use `universal` alone. Otherwise the installer prints `universal must be used alone`.
-Passing a valid `--tools` list when agents is not selected is an error.
-The installer prints `--tools requires the agents module`.
-The other harness examples in this file stay valid.
+Duplicate flags are accepted.
 
 ```bash
 # One module.
 bash ~/dotfiles/install.sh --zshrc
-bash ~/dotfiles/install.sh --git
+bash ~/dotfiles/install.sh --gitconfig
 
-# Two modules. The installer still runs zshrc before git.
-bash ~/dotfiles/install.sh --git --zshrc
+# Two modules. The installer still runs zshrc before gitconfig.
+bash ~/dotfiles/install.sh --gitconfig --zshrc
 
 # Agents only.
-bash ~/dotfiles/install.sh --agents-only
-
-# Agents with an explicit harness list.
-bash ~/dotfiles/install.sh --agents --tools=claude,opencode,copilot,grok
+bash ~/dotfiles/install.sh --agents
 ```
 
-More `--agents-only` examples are under "Install or update agents only".
+### Choose harnesses
+
+`--harnesses` selects the harnesses for the agents module. The values are
+`claude`, `opencode`, `copilot`, `grok`, and `none`.
+
+```bash
+bash ~/dotfiles/install.sh --agents --harnesses=claude,opencode,copilot,grok
+bash ~/dotfiles/install.sh --agents --harnesses claude,grok
+```
+
+- The default is `claude,grok`. Your list replaces the default.
+- Write the list after `=` or after a space.
+- You can put spaces after the commas. Quote the list when you do.
+- The installer ignores a duplicate harness.
+- Use `none` alone. It installs the shared layer only.
+- `--harnesses` needs the agents module.
+
+### Old flag names
+
+An old name stops the run. The message gives the new name, for example
+`--tools is now --harnesses`.
+
+| Old name        | New name        |
+| --------------- | --------------- |
+| `--tools`       | `--harnesses`   |
+| `universal`     | `none`          |
+| `--everything`  | `--all`         |
+| `--pretty`      | `--viewers`     |
+| `--shell`       | `--login-shell` |
+| `--git`         | `--gitconfig`   |
+| `--agents-only` | `--agents`      |
+
+### Read the log
+
+The log shows changes and warnings. For each module, it also counts the items
+that need no change. Use `--verbose` (or `-v`) to see each unchanged item and
+each command.
+
+```text
+Dotfiles installer (preview: nothing will change)
+
+zshrc
+  3 unchanged
+
+agents
+  would link    ~/.claude/keepalive-check.sh
+  would update  ~/.claude/agents/_my-checker.md
+  would back up ~/.claude/settings.json → ~/.claude/settings.json.bak.5
+  54 unchanged
+
+Would install modules: zshrc, agents
+Would install harnesses: claude, grok
+Excluded harnesses: opencode, copilot. Add them with --harnesses=claude,grok,opencode,copilot
+2 changes, 57 unchanged, 1 backup, 0 warnings
+Dry run complete. Nothing changed. To apply: bash install.sh --zshrc --agents
+```
+
+| Preview         | Real run    |
+| --------------- | ----------- |
+| `would link`    | `linked`    |
+| `would create`  | `created`   |
+| `would update`  | `updated`   |
+| `would remove`  | `removed`   |
+| `would add`     | `added`     |
+| `would back up` | `backed up` |
+
+The log ends with a summary:
+
+1. The modules.
+2. The installed and excluded harnesses, when the agents module runs.
+3. The number of changes, unchanged items, backups, and warnings.
+4. Each warning and backup again, when there is one.
+5. The zsh tips, only when the zshrc module changed something.
+6. The last line. A preview gives the "To apply" command. A real run prints
+   `Done.`
+
+A real run starts the first two parts with `Installed` instead of
+`Would install`. The log shows paths under `$HOME` as `~/…`.
+
+The log has color only when it goes to a terminal, `NO_COLOR` is not set, and
+`TERM` is not `dumb`.
+
+### Errors and exit codes
+
+| Exit | Meaning                                                       |
+| ---- | ------------------------------------------------------------- |
+| `0`  | The run or the preview finished.                              |
+| `1`  | Runtime error. A check or a module failed.                    |
+| `2`  | Usage error. A flag or a value is wrong. Nothing was changed. |
+
+A usage error prints the problem and points to `--help`. For a typo such as
+`--dry-rnu`, it asks `Did you mean --dry-run?`. For an unknown harness, it lists
+the valid values.
+
+Before the first write, the installer checks what the selected modules need:
+
+| Module          | Needs                             |
+| --------------- | --------------------------------- |
+| `--agents`      | jq                                |
+| `--antidote`    | git, when antidote is not present |
+| `--login-shell` | zsh                               |
+
+- A failed check stops a real run before it changes anything.
+- A preview prints a warning and continues.
+- The installer skips these checks when `--packages` also runs.
+
+When a module fails, the installer stops. It names the failed module, the
+completed modules, and the modules that did not run. It also prints a command
+to resume:
+
+```text
+[error] Module login-shell failed.
+        Completed: packages, viewers, zshrc, gitconfig, agents
+        Not run:   antidote
+        Resume:    bash install.sh --login-shell --antidote
+```
+
+Fix the cause, then run the `Resume` command.
 
 ## Key bindings
 
@@ -145,10 +246,16 @@ z -l            # list all frecent dirs
 ### Machine-local config
 
 The zshrc module symlinks the tracked `.zshrc` to `~/.zshrc.core`.
-It leaves `~/.zshrc` as a real file. When that file does not already
-source `"$HOME/.zshrc.core"`, the installer prepends the line and keeps
-the existing text. Other tools can append PATH exports there. Lines you
-add by hand, such as tokens and work paths, go there too.
+It keeps `~/.zshrc` as a real file. When that file has no uncommented line
+that sources `"$HOME/.zshrc.core"`, the installer adds the line at the top.
+It keeps the existing text and the file mode. A commented line does not count.
+
+When `~/.zshrc` is a symlink, the installer moves the link to a backup. It then
+creates a real file that holds only the loader line. It does not copy the text of
+the old target. A preview reports both steps.
+
+Other tools can append PATH exports to `~/.zshrc`. Lines you add by hand, such
+as tokens and work paths, go there too.
 
 ## AI agent configuration
 
@@ -194,27 +301,25 @@ Require Bash and jq. Run from this checkout:
 
 ```bash
 # Install shared content and the default Claude and Grok adapters.
-bash install.sh --agents-only
+bash install.sh --agents
 
 # Preview without changing files.
-bash install.sh --agents-only --dry-run
+bash install.sh --agents --dry-run
 
 # Install shared content only, for explicit loading.
-bash install.sh --agents-only --tools=universal
+bash install.sh --agents --harnesses=none
 
 # Install all four adapters.
-bash install.sh --agents-only --tools=claude,opencode,copilot,grok
+bash install.sh --agents --harnesses=claude,opencode,copilot,grok
 ```
 
-`--agents-only` skips packages, shell changes, and unrelated dotfiles.
-`--tools` also selects adapters during the normal full bootstrap. Omit it to
-select Claude and Grok Build. OpenCode and Copilot install only when
-you list them. `--tools` replaces the default list. To keep Claude
-and Grok, list them too. Every selection installs the shared layer. Use
-`universal` alone. No common launch wrapper is installed.
+`--agents` alone skips packages, shell changes, and unrelated dotfiles. Every
+selection installs the shared layer. No common launch wrapper is installed. See
+[Choose harnesses](#choose-harnesses).
 
-At the end of the agent step, the installer prints the installed harnesses and
-the excluded harnesses. A dry run prints the harnesses it would install.
+The closing summary names the installed harnesses and the excluded harnesses.
+It also shows the `--harnesses` value that adds the excluded ones. A preview
+names the harnesses that it would install.
 
 The installer honors `CLAUDE_CONFIG_DIR` and `COPILOT_HOME`.
 OpenCode uses `$XDG_CONFIG_HOME/opencode` (default `~/.config/opencode`).
@@ -624,7 +729,8 @@ it compares the two and moves each change into the machine-local file. If you
 changed the same key in both places, the machine-local file wins. If you
 removed a tracked default in the app, the default returns and the installer
 names it. The first run after this feature has no copy to compare. It names
-each value it replaces, and the old file stays as a `.bak`.
+each value it replaces, and the old file stays as a `.bak`. A preview shows the
+same warnings.
 
 To change a setting by hand, edit
 `$CLAUDE_CONFIG_DIR/settings.local.json` (default
@@ -643,7 +749,7 @@ all tracked settings exist. If a missing
 setting must be added, the installer backs up the link and creates a real
 config file; it does not change the external target. Custom `GROK_HOME` paths
 receive a shell-quoted statusline command. Existing statusline commands stay
-unchanged.
+unchanged. The log names the added keys in one line.
 
 Global instruction overrides are appended from these machine-local files:
 
@@ -655,14 +761,34 @@ Global instruction overrides are appended from these machine-local files:
 | Grok Build    | `~/.grok/AGENTS.local.md`                                 |
 
 These paths follow custom native homes when set. Pre-existing unmanaged global
-instructions are saved and imported into the local instruction file.
+instructions are saved and imported into the local instruction file. A preview
+reports both steps.
 
 Migration replaces known legacy directory links with real directories while
-preserving unrelated runtime entries. Unknown directory symlinks are rejected;
-the installer does not write through them. Conflicts use `.bak`, then `.bak.1`,
+preserving unrelated runtime entries. Conflicts use `.bak`, then `.bak.1`,
 `.bak.2`, and so on. Skill backups live in
 `~/.agents/backups/skills/<skill>.bak[.N]`, outside skill-discovery paths.
 Unrelated skills and runtime files remain untouched.
+
+The installer does not write through an unknown directory symlink. It refuses
+one in these places:
+
+- A directory below `$HOME`, on the path to a target.
+- A configured harness directory outside `$HOME`, such as a custom `GROK_HOME`.
+- A directory below that configured directory.
+
+A symlink above these places is accepted. Examples are a linked `$HOME` and
+`/tmp` on macOS.
+
+The agents module also removes dangling links. A link must meet all of these
+conditions:
+
+- It is in `~/.agents/skills`, `~/.agents/agents`, or the Claude `skills`
+  directory (default `~/.claude/skills`).
+- Its target is missing.
+- Its target path is inside this checkout.
+
+This cleanup keeps every other link and file.
 
 Existing shell aliases are unchanged: `cld` runs
 `claude --dangerously-skip-permissions`; `cldc` continues a session; `cldr`
