@@ -12,13 +12,12 @@ JSON_LEAF_DEFS='
   def names: map(join(".")) | join(", ");
 '
 
-# Move each app change since the last run into the local file. A local edit to
-# the same key wins.
+# Move each app change since the last run into the next local file. A local edit
+# to the same key wins.
 keep_app_changes() {
-  local live="$1" last="$2" local_override="$3" tracked="$4" tmp kept dropped
+  local live="$1" last="$2" next_local="$3" tracked="$4" local_override="$5" tmp="$3.kept" kept dropped
   json_is_object "$live" && json_is_object "$last" || return 0
-  tmp="$(mktemp "${local_override}.tmp.XXXXXX")" || return
-  if ! jq -n --slurpfile live "$live" --slurpfile last "$last" --slurpfile local "$local_override" \
+  jq -n --slurpfile live "$live" --slurpfile last "$last" --slurpfile local "$next_local" \
     --slurpfile tracked "$tracked" "$JSON_LEAF_DEFS"'
     $live[0] as $live | $last[0] as $last | $local[0] as $local | $tracked[0] as $tracked
     | def untouched($p): ($local | at($p)) as $v | $v == null or $v == ($last | at($p));
@@ -28,21 +27,13 @@ keep_app_changes() {
         local: (reduce $kept[] as $p ($local | delpaths($removed); put($p; $live | at($p)))),
         kept: ($kept | names),
         dropped: ([$removed[] | . as $p | select(($tracked | at($p)) != null)] | names)
-      }' > "$tmp"; then
-    rm "$tmp"
-    return 1
-  fi
-  kept="$(jq -r .kept "$tmp")"
-  dropped="$(jq -r .dropped "$tmp")"
-  [[ -z "$kept" ]] || info "Keeping settings changed in the app, now in $local_override: $kept"
+      }' > "$tmp" || return
+  kept="$(jq -r .kept "$tmp")" || return
+  dropped="$(jq -r .dropped "$tmp")" || return
+  [[ -z "$kept" ]] || info "Keeping settings changed in the app, now in $(display_path "$local_override"): $kept"
   [[ -z "$dropped" ]] || warn "Removed in the app, but this repo sets them again: $dropped"
-  if jq -e --slurpfile local "$local_override" '.local == $local[0]' "$tmp" >/dev/null; then
-    rm "$tmp"
-    return
-  fi
-  jq .local "$tmp" > "$tmp.local" || { rm "$tmp" "$tmp.local"; return 1; }
-  rm "$tmp"
-  mv "$tmp.local" "$local_override"
+  jq -e --slurpfile local "$next_local" '.local == $local[0]' "$tmp" >/dev/null ||
+    jq .local "$tmp" > "$next_local"
 }
 
 # With no copy from an earlier run, an app change looks the same as a changed default.
@@ -53,7 +44,7 @@ report_replaced_settings() {
     $live[0] as $live | $next[0] as $next
     | [$live | leaves[] | . as $p | select(($live | at($p)) != ($next | at($p)))] | names')" || return
   [[ -z "$replaced" ]] ||
-    warn "Replacing these values in $live: $replaced. To keep one, copy it from the backup to $local_override and rerun."
+    warn "Replacing these values in $(display_path "$live"): $replaced. To keep one, copy it from the backup to $(display_path "$local_override") and rerun."
 }
 
 # A local deny list replaces the tracked one, so new deny rules can go missing.
@@ -62,92 +53,111 @@ warn_missing_deny_rules() {
   missing="$(jq -nr --slurpfile tracked "$tracked" --slurpfile next "$next" '
     ($next[0].permissions.deny? // []) as $deny | $tracked[0].permissions.deny // []
     | if ($deny | type) == "array" then . - $deny else . end | join(", ")')" || return
-  [[ -z "$missing" ]] || warn "The deny list in $local_override leaves out: $missing"
+  [[ -z "$missing" ]] || warn "The deny list in $(display_path "$local_override") leaves out: $missing"
 }
 
-merge_json_file() {
-  local dotfiles_src="$1" dest="$2" local_override="$3" kind="${4:-}" tmp captured="" status_command=""
-  local last="${2%.json}.generated.json"
-  ensure_directory "$(dirname "$dest")"
-  if $DRY_RUN; then
-    info "Merging $dotfiles_src + $local_override → $dest"
+# Fill a sibling temporary file before the backup moves the old one, so a failed write leaves it in place.
+apply_json_file() {
+  local src="$1" dest="$2" backup="$3" verb=create tmp=""
+  if [[ -f "$dest" && ! -L "$dest" ]] && cmp -s "$src" "$dest"; then
+    unchanged "$dest"
     return
   fi
+  [[ ! -e "$dest" && ! -L "$dest" ]] || verb=update
+  if ! $DRY_RUN; then
+    tmp="$(mktemp "${dest}.tmp.XXXXXX")" || return
+    cp "$src" "$tmp" || { rm "$tmp"; return 1; }
+  fi
+  if $backup && [[ "$verb" == update ]]; then
+    backup_file "$dest" || { [[ -z "$tmp" ]] || rm "$tmp"; return 1; }
+  fi
+  $DRY_RUN || mv "$tmp" "$dest" || { rm "$tmp"; return 1; }
+  changed "$verb" "$dest"
+}
+
+# Calculate both files in $work before the first write to either one.
+merge_json_in() {
+  local work="$1" dotfiles_src="$2" dest="$3" local_override="$4" kind="$5" last="$6"
+  local next_local="$1/local.json" next="$1/next.json" captured="" empty='{}' status_command=""
+  local local_backup=false last_backup=false
+  local old_persona='~/.claude/output-styles/my-humble-servant.md' persona='~/.agents/personas/my-humble-servant.md'
   if ! json_is_object "$dotfiles_src"; then
-    error "Expected one JSON object in $dotfiles_src"
+    error "Expected one JSON object in $(display_path "$dotfiles_src")"
     return 1
   fi
   if [[ -L "$dest" ]]; then
     if [[ "$(readlink "$dest")" != "$dotfiles_src" && -f "$dest" ]]; then
-      captured="$(cat "$dest")"
+      captured="$(cat "$dest")" || return
     fi
   elif [[ -f "$dest" && ! -e "$local_override" && ! -L "$local_override" ]]; then
-    captured="$(cat "$dest")"
+    captured="$(cat "$dest")" || return
   fi
-  if [[ -L "$local_override" ]]; then
-    [[ ! -f "$local_override" ]] || captured="$(cat "$local_override")"
-    backup_file "$local_override"
+  if [[ -L "$local_override" && -f "$local_override" ]]; then
+    captured="$(cat "$local_override")" || return
   fi
-  if [[ ! -e "$local_override" ]]; then
-    tmp="$(mktemp "${local_override}.tmp.XXXXXX")"
-    printf '%s\n' "${captured:-\{\}}" > "$tmp"
-    mv "$tmp" "$local_override"
-  elif [[ -n "$captured" ]]; then
+  if [[ -f "$local_override" && ! -L "$local_override" ]]; then
+    cat "$local_override" > "$next_local" || return
     # Preserve both sources when an override already exists.
-    tmp="$(mktemp "${local_override}.tmp.XXXXXX")"
-    if printf '%s' "$captured" | json_is_object && json_is_object "$local_override"; then
-      if ! printf '%s' "$captured" | jq --slurpfile local "$local_override" '. * $local[0]' > "$tmp"; then
-        rm "$tmp"
-        return 1
-      fi
-      mv "$tmp" "$local_override" || { rm "$tmp"; return 1; }
-    else
-      rm "$tmp"
+    if [[ -n "$captured" ]] && printf '%s' "$captured" | json_is_object && json_is_object "$local_override"; then
+      printf '%s' "$captured" | jq --slurpfile local "$local_override" '. * $local[0]' > "$next_local" || return
     fi
+  else
+    printf '%s\n' "${captured:-$empty}" > "$next_local" || return
   fi
-  if ! json_is_object "$local_override"; then
-    backup_file "$local_override"
-    tmp="$(mktemp "${local_override}.tmp.XXXXXX")"
-    printf '{}\n' > "$tmp"
-    mv "$tmp" "$local_override"
+  if ! json_is_object "$next_local"; then
+    printf '%s\n' "$empty" > "$next_local" || return
   fi
-  if [[ "$kind" == opencode ]]; then
-    tmp="$(mktemp "${local_override}.tmp.XXXXXX")"
-    if ! jq 'if (.instructions | type) == "array" then .instructions |= map(if . == "~/.claude/output-styles/my-humble-servant.md" then "~/.agents/personas/my-humble-servant.md" else . end) else . end' "$local_override" > "$tmp"; then
-      rm "$tmp"
-      return 1
-    fi
-    mv "$tmp" "$local_override" || { rm "$tmp"; return 1; }
+  if [[ -L "$local_override" ]] || { [[ -e "$local_override" ]] && ! json_is_object "$local_override"; }; then
+    local_backup=true
+  fi
+  if [[ "$kind" == opencode ]] &&
+    jq -e --arg old "$old_persona" '.instructions | type == "array" and any(.[]; . == $old)' "$next_local" >/dev/null; then
+    jq --arg old "$old_persona" --arg new "$persona" '.instructions |= map(if . == $old then $new else . end)' \
+      "$next_local" > "$work/migrated.json" || return
+    mv "$work/migrated.json" "$next_local" || return
   fi
   if [[ -f "$dest" && ! -L "$dest" ]]; then
-    keep_app_changes "$dest" "$last" "$local_override" "$dotfiles_src" || return
+    keep_app_changes "$dest" "$last" "$next_local" "$dotfiles_src" "$local_override" || return
   fi
   if [[ "$kind" == claude && "$CLAUDE_DIR" != "$HOME/.claude" ]]; then
     printf -v status_command '%q' "$CLAUDE_DIR/statusline.sh"
   fi
-  tmp="$(mktemp "${dest}.tmp.XXXXXX")"
-  if ! jq -s --arg command "$status_command" 'if $command != "" then .[0].statusLine.command = $command else . end | .[0] * .[1]' "$dotfiles_src" "$local_override" > "$tmp"; then
-    rm "$tmp"
-    return 1
-  fi
+  jq -s --arg command "$status_command" 'if $command != "" then .[0].statusLine.command = $command else . end | .[0] * .[1]' \
+    "$dotfiles_src" "$next_local" > "$next" || return
   if [[ ! -f "$last" && -f "$dest" && ! -L "$dest" ]]; then
-    report_replaced_settings "$dest" "$tmp" "$local_override" || { rm "$tmp"; return 1; }
+    report_replaced_settings "$dest" "$next" "$local_override" || return
   fi
   if [[ "$kind" == claude ]]; then
-    warn_missing_deny_rules "$dotfiles_src" "$tmp" "$local_override" || { rm "$tmp"; return 1; }
-  fi
-  if [[ ! -L "$dest" && -f "$dest" ]] && cmp -s "$tmp" "$dest"; then
-    rm "$tmp"
-  else
-    if [[ -e "$dest" || -L "$dest" ]]; then
-      backup_file "$dest" || { rm "$tmp"; return 1; }
-    fi
-    mv "$tmp" "$dest" || { rm "$tmp"; return 1; }
+    warn_missing_deny_rules "$dotfiles_src" "$next" "$local_override" || return
   fi
   if [[ -L "$last" || -d "$last" ]]; then
-    backup_file "$last" || return
+    last_backup=true
   fi
-  cmp -s "$dest" "$last" || cp -p "$dest" "$last"
+  apply_json_file "$next_local" "$local_override" "$local_backup" || return
+  apply_json_file "$next" "$dest" true || return
+  apply_json_file "$next" "$last" "$last_backup"
+}
+
+merge_json_file() {
+  local dotfiles_src="$1" dest="$2" local_override="$3" kind="${4:-}" last="${2%.json}.generated.json" work status=0
+  ensure_directory "$(dirname "$dest")"
+  if $DRY_RUN; then
+    if [[ ! -e "$dest" && ! -L "$dest" && ! -e "$local_override" && ! -L "$local_override" &&
+      ! -e "$last" && ! -L "$last" ]]; then
+      changed create "$local_override"
+      changed create "$dest"
+      changed create "$last"
+      return
+    fi
+    if ! command -v jq &>/dev/null; then
+      info "Did not compare the content of $(display_path "$dest"): jq is missing."
+      return
+    fi
+  fi
+  work="$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-merge.XXXXXX")" || return
+  merge_json_in "$work" "$dotfiles_src" "$dest" "$local_override" "$kind" "$last" || status=$?
+  rm -rf "$work"
+  return "$status"
 }
 
 # Add missing bare-table TOML defaults and keep existing values.
@@ -226,7 +236,7 @@ grok_config_can_add_defaults() {
 }
 
 install_grok_config() {
-  local dest="$1" src="$DOTFILES_DIR/.grok/config.toml" tmp section="" key line continuation status_command="" command_path
+  local dest="$1" src="$DOTFILES_DIR/.grok/config.toml" tmp section="" key line continuation status_command="" command_path added=""
   if ! $DRY_RUN && [[ "$GROK_DIR" != "$HOME/.grok" ]]; then
     command_path="$GROK_DIR/statusline.sh"
     command_path="${command_path//\'/\'\\\'\'}"
@@ -234,7 +244,6 @@ install_grok_config() {
   fi
   ensure_directory "$(dirname "$dest")"
   if [[ ! -e "$dest" && ! -L "$dest" ]]; then
-    info "Installing $dest"
     if [[ -z "$status_command" ]]; then
       run cp "$src" "$dest"
     elif ! $DRY_RUN; then
@@ -248,11 +257,13 @@ install_grok_config() {
       fi
       mv "$tmp" "$dest" || { rm "$tmp"; return 1; }
     fi
+    changed create "$dest"
     return
   fi
-  [[ -f "$dest" ]] || { error "Not a config file: $dest"; return 1; }
+  [[ -f "$dest" ]] || { error "Not a config file: $(display_path "$dest")"; return 1; }
   if ! grok_config_can_add_defaults "$dest" "$src"; then
     warn "Preserving alternate Grok TOML syntax; add missing tracked defaults locally"
+    unchanged "$dest"
     return
   fi
   while IFS= read -r line; do
@@ -272,7 +283,7 @@ install_grok_config() {
     if [[ "$section" == ui.status_line && "$key" == command && -n "$status_command" ]]; then
       line="command = $status_command"
     fi
-    info "Adding Grok default $section.$key to $dest"
+    added+="${added:+, }${section:+$section.}$key"
     $DRY_RUN && continue
     tmp="$(mktemp "${dest}.tmp.XXXXXX")"
     if ! toml_insert_default "$dest" "$section" "$line" > "$tmp"; then
@@ -284,4 +295,13 @@ install_grok_config() {
     fi
     mv "$tmp" "$dest" || { rm "$tmp"; return 1; }
   done < "$src"
+  if [[ -z "$added" ]]; then
+    unchanged "$dest"
+    return
+  fi
+  # A real run backs up a link at the first insert; a preview reports it here.
+  if $DRY_RUN && [[ -L "$dest" ]]; then
+    backup_file "$dest" || return
+  fi
+  changed add "$dest" "$added"
 }
