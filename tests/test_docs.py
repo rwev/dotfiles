@@ -378,11 +378,7 @@ class GlossaryTests(DocTest):
         self.assert_one_line(errors, '_my-explorer.md:', 'BLOCKED')
         self.assertNotIn('_my-implementer.md', errors[0])
 
-    def test_unattended_skills_share_the_open_questions_marker(self):
-        orchestration = (DOCS / 'references/orchestration.md').read_text()
-        rule = orchestration.split('\n## Unattended run\n', 1)[1].split('\n## ', 1)[0]
-        self.assertRegex(rule, r'(?m)^OPEN_QUESTIONS:$')
-        self.assertIn('`OPEN_QUESTIONS:`', terms_path().read_text())
+    def test_unattended_skills_link_the_unattended_rules(self):
         for skill in ('my-research', 'my-plan', 'my-build', 'my-pickup-ticket'):
             text = (DOCS / f'skills/{skill}/SKILL.md').read_text()
             self.assertIn('orchestration.md#unattended-run', text, skill)
@@ -587,11 +583,6 @@ class BuildGateTests(DocTest):
     def test_build_explores_only_what_is_unmapped(self):
         self.assert_phrases('skills/my-build/SKILL.md', 'Process', [
             'reuse what this conversation already found', 'only for what is still unmapped'])
-
-    def test_pickup_ends_a_ticket_without_a_pull_request_with_a_marker(self):
-        self.assert_phrases('skills/my-pickup-ticket/SKILL.md', 'Process', [
-            'NO_PULL_REQUEST: <links to the result>', 'Never print it for a run that stopped early'])
-        self.assertIn('`NO_PULL_REQUEST:`', section(terms_path(), 'Labels'))
 
     def test_write_runs_each_pass_once_per_chunk(self):
         write = ' '.join((DOCS / 'skills/my-write/SKILL.md').read_text().split())

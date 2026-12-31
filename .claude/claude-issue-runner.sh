@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run /my-pickup-ticket headless on one GitHub issue. See usage below.
+# Run Claude headless on GitHub issues or on a task. See usage below.
 set -euo pipefail
 
 CLAUDE_BIN="${CLAUDE_BIN:-$HOME/.local/bin/claude}"
@@ -10,36 +10,31 @@ export CLAUDE_CODE_SUBAGENT_MODEL="${CLAUDE_CODE_SUBAGENT_MODEL:-sonnet}"
 usage() {
   cat <<'USAGE'
 Usage:
-  claude-issue-runner.sh --repo owner/name --issue N [options]
-  claude-issue-runner.sh --resume <meta.json> [options]
+  claude-issue-runner.sh --repo owner/name [--issue N]... [--task TEXT] [options]
+  claude-issue-runner.sh --resume <meta.json> [--task TEXT] [options]
+
+A fresh run needs --issue, --task, or both.
+  With issues, Claude runs /my-pickup-ticket on them, as one batch. The task
+  text is added to that prompt.
+  With a task only, the task is the prompt. It can start with /skill-name.
+A resume continues the same session. Its --task carries the answers to the
+questions, or any follow-up.
 
 Options:
-  --model NAME              Default: opus. A resume keeps the saved model.
-  --effort LEVEL            Default: high. A resume keeps the saved effort.
-  --instructions TEXT       Steer the run. Also --instructions-file PATH.
-  --answers TEXT            Answer the open questions. Also --answers-file PATH.
-                            Needs --resume.
+  --model NAME    Default: opus. A resume keeps the saved model.
+  --effort LEVEL  Default: high. A resume keeps the saved effort.
+
+Output:
+  One JSON object on stdout, the same as the saved metadata. "meta" is its path,
+  and "note" says how the run ended. Claude gives "summary", "pr_url", and
+  "questions". Send the questions to the user as they are.
 
 Exit codes:
-  0   Done. A pull request is open, or was merged during the run. Or the ticket
-      needed none (no PR_URL).
-  20  Needs input, or stopped without an open pull request.
-  42  Usage limit. Resume after the reset time in the output.
-  1   Error, or the run was interrupted.
-
-Jobs without a ticket:
-  A fresh run needs --issue. For a job without a ticket, create an issue first and put
-  the job in it. Claude posts its result as a comment and ends with
-  NO_PULL_REQUEST:. The runner then exits 0 with no PR_URL. Never start Claude
-  with your own wrapper.
-
-Questions:
-  1. Claude stops with an OPEN_QUESTIONS: section. The script prints it in full
-     and saves it to <meta-stem>-questions.md. The metadata status is
-     needs_input, and questions_file holds the path. The exit code is 20.
-  2. Send the questions to the user verbatim.
-  3. Run again with --resume <meta.json> --answers "...". The same session gets
-     the answers, finishes the plan, and continues.
+  0   completed. A pull request, if "pr_url" names one, is open or was merged
+      during the run.
+  20  needs_input, or stopped before the work was done.
+  42  paused_usage_limit. "note" holds the reset time. Resume after it.
+  1   error, or the run was interrupted.
 
 Environment:
   CLAUDE_SESSIONS_DIR         Metadata and logs (default: /workspace/claude-sessions).
@@ -50,33 +45,39 @@ Environment:
 USAGE
 }
 
-# Sessions from before OPEN_QUESTIONS were told to print CRITICAL_BLOCKER.
-MARKER='(^|\n)[\s#*>_`-]*(OPEN_QUESTIONS|CRITICAL_BLOCKER)\b'
-NO_PR_MARKER='(^|\n)[\s#*>_`-]*NO_PULL_REQUEST:'
+SCHEMA='{"type":"object","required":["outcome","summary","pr_url"],"properties":{
+  "outcome":{"enum":["completed","needs_input","stopped"],
+    "description":"completed: the work is done, and its pull request is open if it changed a repo. needs_input: a decision needs the user. stopped: you cannot finish."},
+  "summary":{"type":"string","description":"What you did, the check results, and the follow-ups."},
+  "pr_url":{"type":["string","null"],"description":"The pull request of this work, or null when there is none."},
+  "questions":{"type":"array","items":{"type":"string"},
+    "description":"One entry per open question, with its context, options, and your recommendation. Each must be clear without the rest of the answer."}}}'
+
+read -r -d '' RULES <<'RULES_TEXT' || true
+This run is unattended: no user can answer. Follow the "Unattended run" rules in ~/.agents/references/orchestration.md.
+- Do not guess on an important decision. Stop before you build, and ask.
+- Never merge a pull request.
+- When the pull request is open, post its link as a comment once on each issue that it closes. Skip an issue that already has the link.
+RULES_TEXT
 
 die() { printf '%s\n' "$*" >&2; exit 1; }
 
-REPO="" ISSUE="" MODEL="" EFFORT="" RESUME_META=""
-INSTRUCTIONS="" ANSWERS="" QUESTIONS="" SESSION_ID="" WORKTREE=""
-STATUS="" CLAUDE_PID="" CLAUDE_EXIT=0
+REPO="" ISSUES=() TASK="" MODEL="" EFFORT="" RESUME_META=""
+SESSION_ID="" STATUS="" CLAUDE_PID="" CLAUDE_EXIT=0 LOCKS=()
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
-    --repo|--issue|--model|--effort|--resume|--instructions|--instructions-file|--answers|--answers-file)
-      [[ -n "${2:-}" ]] || die "$1 needs a value" ;;
+    --repo|--issue|--task|--model|--effort|--resume) [[ -n "${2:-}" ]] || die "$1 needs a value" ;;
     *) usage >&2; die "Unknown argument: $1" ;;
   esac
   case "$1" in
     --repo) REPO="$2" ;;
-    --issue) ISSUE="$2" ;;
+    --issue) ISSUES+=("$2") ;;
+    --task) TASK="$2" ;;
     --model) MODEL="$2" ;;
     --effort) EFFORT="$2" ;;
     --resume) RESUME_META="$2" ;;
-    --instructions) INSTRUCTIONS="$2" ;;
-    --instructions-file) INSTRUCTIONS="$(cat -- "$2")" ;;
-    --answers) ANSWERS="$2" ;;
-    --answers-file) ANSWERS="$(cat -- "$2")"; [[ -n "$ANSWERS" ]] || die "Answers file is empty: $2" ;;
   esac
   shift 2
 done
@@ -93,79 +94,75 @@ command -v flock > /dev/null || missing+=", flock"
 meta_get() { jq -r "$1 // empty" "$META_FILE"; }
 
 if [[ -n "$RESUME_META" ]]; then
-  [[ -z "$REPO$ISSUE" ]] || die "--resume reads the repo and the issue from the metadata"
+  [[ -z "$REPO" ]] && (( ! ${#ISSUES[@]} )) || die "--resume reads the repo and the issues from the metadata"
   META_FILE="$(realpath -e -- "$RESUME_META")" || die "Metadata not found: $RESUME_META"
   jq -e 'type == "object"' "$META_FILE" >/dev/null 2>&1 || die "Metadata is not a JSON object: $META_FILE"
   REPO="$(meta_get .repo)"
-  ISSUE="$(meta_get '.issue // .issue_number')"
+  mapfile -t ISSUES < <(meta_get '.issues[]?')
 else
-  [[ -z "$REPO" || -n "$ISSUE" ]] ||
-    die "Give --issue. For a job without a ticket, create an issue first with gh issue create."
-  [[ -n "$REPO" && -n "$ISSUE" ]] || { usage >&2; die "Give --repo and --issue, or --resume"; }
-  [[ -z "$ANSWERS" ]] || die "--answers needs --resume"
+  [[ -n "$REPO" ]] && { (( ${#ISSUES[@]} )) || [[ -n "$TASK" ]]; } ||
+    { usage >&2; die "Give --repo with --issue or --task, or give --resume"; }
 fi
 [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "Invalid repo: $REPO"
-[[ "$ISSUE" =~ ^[0-9]+$ ]] || die "Invalid issue number: $ISSUE"
+for issue in "${ISSUES[@]}"; do
+  [[ "$issue" =~ ^[1-9][0-9]*$ ]] || die "Invalid issue number: $issue"
+done
+# The sorted order keeps two batches from each holding a lock that the other needs.
+(( ! ${#ISSUES[@]} )) || mapfile -t ISSUES < <(printf '%s\n' "${ISSUES[@]}" | sort -nu)
 
 mkdir -p "$SESSIONS_DIR"
-ISSUE_URL="https://github.com/$REPO/issues/$ISSUE"
+SESSIONS_DIR="$(cd "$SESSIONS_DIR" && pwd)"
 BASE_DIR="$WORKSPACE_DIR/${REPO#*/}"
-STEM="$(cd "$SESSIONS_DIR" && pwd)/${REPO/\//--}-$ISSUE"
-RUN_STEM="$STEM-$(date -u +%Y%m%dT%H%M%S.%3NZ)"
-[[ -n "$RESUME_META" ]] || META_FILE="$STEM.json"
-QUESTIONS_FILE="${META_FILE%.json}-questions.md"
+STEM="$SESSIONS_DIR/${REPO/\//--}"
+STAMP="$(date -u +%Y%m%dT%H%M%S.%3NZ)"
+[[ -n "$RESUME_META" ]] || META_FILE="$STEM-${ISSUES[0]:-task-$STAMP-$$}.json"
+RUN_LOG="${META_FILE%.json}-$STAMP-run.json"
 
-exec 9>"$STEM.lock"
-flock -w 2 9 || die "Another run holds the lock for $REPO#$ISSUE"
+take_lock() {
+  local fd
+  exec {fd}> "$1"
+  flock -w 2 "$fd" || die "Another run holds the lock: $1"
+  LOCKS+=("$fd")
+}
+
+# A child that stays alive, such as a daemon, must not keep a lock.
+close_locks() {
+  local fd
+  for fd in "${LOCKS[@]}"; do exec {fd}>&-; done
+}
+
+for issue in "${ISSUES[@]}"; do take_lock "$STEM-$issue.lock"; done
+(( ${#ISSUES[@]} )) || take_lock "${META_FILE%.json}.lock"
 
 if [[ -n "$RESUME_META" ]]; then
   SESSION_ID="$(meta_get .session_id)"
   [[ -n "$SESSION_ID" ]] || die "Metadata has no session_id: $META_FILE"
-  WORKTREE="$(meta_get .worktree)"
   MODEL="${MODEL:-$(meta_get .model)}"
   EFFORT="${EFFORT:-$(meta_get .effort)}"
-  saved_questions="$(meta_get .questions_file)"
-  [[ ! -f "$saved_questions" ]] || QUESTIONS="$(cat -- "$saved_questions")"
+else
+  SESSION_ID="$(cat /proc/sys/kernel/random/uuid)"
 fi
 MODEL="${MODEL:-opus}"
 EFFORT="${EFFORT:-high}"
 
-new_session_id() { cat /proc/sys/kernel/random/uuid; }
-
-# /my-pickup-ticket makes the worktree itself, so read it from the transcript.
-find_worktree() {
-  local file dir dirs
-  for file in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/projects/*/"$SESSION_ID.jsonl"; do
-    [[ -f "$file" ]] || continue
-    dirs="$(jq -Rr 'fromjson? | .cwd? // empty' "$file" | tac | awk '!seen[$0]++')"
-    while IFS= read -r dir; do
-      [[ -d "$dir" ]] || continue
-      [[ "$(git_dir "$dir" --git-common-dir)" == "$(git_dir "$BASE_DIR" --git-common-dir)" ]] || continue
-      [[ "$(git_dir "$dir" --git-dir)" != "$(git_dir "$dir" --git-common-dir)" ]] || continue
-      git -C "$dir" rev-parse --show-toplevel
-      return
-    done <<< "$dirs"
-  done
-}
-
-git_dir() { git -C "$1" rev-parse --path-format=absolute "$2" 2>/dev/null || true; }
-
 # Usage: save_meta <status> <note> [extra JSON object]
 save_meta() {
-  local old found tmp
-  found="$(find_worktree)"
-  WORKTREE="${found:-$WORKTREE}"
-  old="$(jq -ce 'select(type == "object")' "$META_FILE" 2>/dev/null)" || old='{}'
+  local tmp
   tmp="$(mktemp "$META_FILE.tmp.XXXXXX")"
-  jq -n --argjson old "$old" --argjson extra "${3:-"{}"}" \
-    --arg repo "$REPO" --argjson issue "$ISSUE" --arg session_id "$SESSION_ID" \
+  jq -n --arg meta "$META_FILE" --arg repo "$REPO" --arg session_id "$SESSION_ID" \
     --arg status "$1" --arg note "$2" --arg model "$MODEL" --arg effort "$EFFORT" \
-    --arg worktree "$WORKTREE" --arg run_log "$RUN_STEM-run.json" '
-      ($old | del(.questions_file, .post_merge)) + {$repo, $issue, $session_id, $status, $note, $model, $effort, $run_log,
-        updated_at: (now | todate)}
-      + (if $worktree == "" then {} else {$worktree} end) + $extra | del(.pr_url | nulls)' > "$tmp"
+    --arg run_log "$RUN_LOG" --argjson extra "${3:-"{}"}" \
+    '{$meta, $repo, issues: ($ARGS.positional | map(tonumber)), $session_id, $status, $note, $model, $effort,
+      $run_log, updated_at: (now | todate)} + $extra' --args "${ISSUES[@]}" > "$tmp"
   mv "$tmp" "$META_FILE"
   STATUS="$1"
+}
+
+# Usage: finish <exit code> <status> <note> [extra JSON object]
+finish() {
+  save_meta "$2" "$3" "${4:-}"
+  cat "$META_FILE"
+  exit "$1"
 }
 
 stop_claude() {
@@ -187,12 +184,12 @@ cleanup() {
 
 prepare_checkout() {
   local default lock
-  exec {lock}> "$SESSIONS_DIR/${REPO/\//--}.clone.lock"
+  exec {lock}> "$STEM.clone.lock"
   flock "$lock"
-  [[ -e "$BASE_DIR" ]] || gh repo clone "$REPO" "$BASE_DIR" >&2 {lock}>&- || die "Cannot clone $REPO"
+  [[ -e "$BASE_DIR" ]] || gh repo clone "$REPO" "$BASE_DIR" >&2 {lock}>&- ||
+    { printf 'Cannot clone %s\n' "$REPO" >&2; return 1; }
   exec {lock}>&-
-  is_clone_of "$BASE_DIR" "$REPO" ||
-    finish 1 ERROR error "$BASE_DIR is not a clone of $REPO" "$BASE_DIR is not a clone of $REPO"
+  is_clone_of "$BASE_DIR" "$REPO" || { printf '%s is not a clone of %s\n' "$BASE_DIR" "$REPO" >&2; return 1; }
   git_retry -C "$BASE_DIR" fetch --quiet origin --prune ||
     { printf 'Warning: cannot fetch %s: %s\n' "$REPO" "$GIT_ERROR" >&2; return 0; }
   default="$(git -C "$BASE_DIR" symbolic-ref --quiet --short refs/remotes/origin/HEAD)" || return 0
@@ -202,175 +199,84 @@ prepare_checkout() {
     printf 'Warning: cannot fast-forward %s\n' "$BASE_DIR" >&2
 }
 
-# Usage: build_prompt fresh|resume
 build_prompt() {
-  if [[ "$1" == resume ]]; then
-    printf 'Continue the /my-pickup-ticket run for %s.\n' "$ISSUE_URL"
-    [[ -z "$ANSWERS" ]] ||
-      printf '\nThese answer your open questions: %s. Finish the plan, then continue the route.\n' "${ANSWERS%.}"
+  if [[ -n "$RESUME_META" ]]; then
+    printf '%s\n' "${TASK:-Continue the run.}"
+  elif (( ${#ISSUES[@]} )); then
+    printf '/my-pickup-ticket'
+    printf " https://github.com/$REPO/issues/%s" "${ISSUES[@]}"
+    printf '\n'
+    [[ -z "$TASK" ]] || printf '\n%s\n' "$TASK"
   else
-    printf '/my-pickup-ticket %s\n' "$ISSUE_URL"
-    if [[ -n "$ANSWERS" ]]; then
-      printf '\nAn earlier session asked these questions:\n\n%s\n' "${QUESTIONS:-(not saved)}"
-      printf '\nThe user answered: %s\n' "$ANSWERS"
-    fi
+    printf '%s\n' "$TASK"
   fi
-  [[ -z "$INSTRUCTIONS" ]] || printf '\nDriver instructions:\n%s\n' "$INSTRUCTIONS"
-  cat <<PROMPT
-
-Unattended run: no user can answer questions.
-
-Standing constraints:
-- When you have an important open question, do not guess. This applies to triage, research, planning, and each later step. Stop before you build, and ask. The driver sends your questions to the user and resumes this session with the answers.
-- To ask, end your final message with the section below. Put it last. Make it complete without the rest of the message. Leave it out when you have no question.
-
-OPEN_QUESTIONS:
-1. <question>
-   Context: <the facts that the user needs to decide>
-   Options: A) <option and trade-off> B) <option and trade-off>
-   Recommended: <option and one-line reason>
-
-- Make small decisions yourself. Record them as assumptions in the pull request, and continue.
-- Never merge the pull request.
-- When the pull request is open, post its link as a comment on issue #$ISSUE once, and once on each other issue that it closes. Do not post it again if a comment already has it.
-- In your final message, report any friction with the skills.
-PROMPT
 }
 
-# Usage: run_claude fresh|resume
 run_claude() {
-  local dir="$BASE_DIR" flags=(--output-format json --dangerously-skip-permissions --model "$MODEL" --effort "$EFFORT")
+  local prompt flags=(-p --output-format json --json-schema "$SCHEMA" --append-system-prompt "$RULES"
+    --dangerously-skip-permissions --permission-prompts none --model "$MODEL" --effort "$EFFORT")
   # A time limit stopped long subagents (0 removes it), and a CLI setting beats the user's settings file.
   flags+=(--settings '{"env":{"CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS":"'"${CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS:-0}"'"}}')
-  if [[ "$1" == resume ]]; then
-    [[ -z "$WORKTREE" || ! -d "$WORKTREE" ]] || dir="$WORKTREE"
+  if [[ -n "$RESUME_META" ]]; then
     flags+=(--resume "$SESSION_ID")
   else
-    flags+=(--session-id "$SESSION_ID" -n "${REPO#*/}-issue-$ISSUE")
+    flags+=(--session-id "$SESSION_ID" -n "${REPO#*/}-${ISSUES[0]:-task}")
   fi
-  build_prompt "$1" > "$RUN_STEM-prompt.txt"
-  # Close the lock here, or a daemon that Claude starts can keep it.
-  (cd "$dir" && exec "$CLAUDE_BIN" -p "${flags[@]}") \
-    < "$RUN_STEM-prompt.txt" > "$RUN_STEM-run.json" 2> "$RUN_STEM-run.err" 9>&- &
+  prompt="$(build_prompt)"
+  (cd "$BASE_DIR" && close_locks && exec "$CLAUDE_BIN" "${flags[@]}") \
+    <<< "$prompt" > "$RUN_LOG" 2> "${RUN_LOG%.json}.err" &
   CLAUDE_PID=$!
-  CLAUDE_EXIT=0
   wait "$CLAUDE_PID" || CLAUDE_EXIT=$?
   CLAUDE_PID=""
 }
 
-# Print the verdict that the JSON output and the exit code give.
+# Print how the run ended, from the JSON output and the exit code.
 classify() {
-  jq -rs --argjson exit "$CLAUDE_EXIT" --arg marker "$MARKER" '
-    if length != 1 or (.[0] | type != "object" or .type != "result") then "ERROR"
+  jq -rs --argjson exit "$CLAUDE_EXIT" '
+    if length != 1 or (.[0] | type != "object" or .type != "result") then "error"
     else .[0]
-      | if .api_error_status == 429 then "RATE_LIMIT"
-        elif .stop_reason == "refusal" then "REFUSAL"
-        elif .is_error or $exit != 0 then "ERROR"
-        elif (.result // "" | test($marker)) then "NEEDS_INPUT"
-        else "FINISHED" end
-    end' "$RUN_STEM-run.json" 2>/dev/null || echo ERROR
+      | if .api_error_status == 429 then "limit"
+        elif .stop_reason == "refusal" then "refusal"
+        elif .is_error or $exit != 0 or (.structured_output | type != "object") then "error"
+        elif .structured_output | .outcome == "needs_input" or (.questions | length) > 0 then "needs_input"
+        else .structured_output.outcome end
+    end' "$RUN_LOG" 2>/dev/null || echo error
 }
 
-result_text() { jq -r '.result // empty' "$RUN_STEM-run.json" 2>/dev/null || true; }
-
-questions_text() {
-  jq -r --arg marker "$MARKER" '.result | .[match($marker).offset:] | sub("^\\s+"; "")' "$RUN_STEM-run.json"
-}
-
-# Print OPEN, or MERGED for a merge during this run, from a pull request as JSON.
-pr_state() {
-  jq -r --arg since "$STARTED" 'if .state == "OPEN" then .state
-    elif .state == "MERGED" and .mergedAt >= $since then .state else empty end'
-}
-
-# GitHub does not link a stacked or partial pull request to its issue, so look for
-# the worktree's branch first. Return 1 when there is none and 2 when GitHub cannot tell.
-run_pr() {
-  local dir branch="" urls url pr state merged="" found=() found_merged=()
-  dir="$(find_worktree)"
-  dir="${dir:-$WORKTREE}"
-  [[ ! -d "$dir" ]] || branch="$(git -C "$dir" branch --show-current)" || branch=""
-  if [[ -n "$branch" ]]; then
-    pr="$(gh pr list -R "$REPO" --head "$branch" --state all --json url,isCrossRepository,state,mergedAt)" || return 2
-    url="$(jq -r --arg since "$STARTED" 'map(select(.isCrossRepository | not))
-      | (map(select(.state == "OPEN")) + map(select(.state == "MERGED" and .mergedAt >= $since)))[0].url
-      // empty' <<< "$pr")" || return 2
-    [[ -z "$url" ]] || { printf '%s\n' "$url"; return 0; }
-  fi
-  # The issue query has no state, so ask for each one.
-  urls="$(gh issue view "$ISSUE" -R "$REPO" --json closedByPullRequestsReferences \
-    --jq '.closedByPullRequestsReferences[].url')" || return 2
-  for url in $urls; do
-    pr="$(gh pr view "$url" --json state,mergedAt)" || return 2
-    state="$(pr_state <<< "$pr")" || return 2
-    [[ "$state" != OPEN ]] || { printf '%s\n' "$url"; return 0; }
-    [[ "$state" != MERGED ]] || merged="$url"
-  done
-  [[ -z "$merged" ]] || { printf '%s\n' "$merged"; return 0; }
-  # Claude can also name a parent or a related pull request, so the body must claim this issue.
-  for url in $(result_text | grep -oE "https://github\.com/$REPO/pull/[0-9]+" | sort -u); do
-    pr="$(gh pr view "$url" --json state,mergedAt,body)" || return 2
-    jq -e --arg claim "\\b(close[sd]?|fix(es|ed)?|resolve[sd]?|part of):?\\s+(($REPO)?#|https://github\\.com/$REPO/issues/)$ISSUE\\b" \
-      '.body // "" | test($claim; "i")' <<< "$pr" >/dev/null || continue
-    state="$(pr_state <<< "$pr")" || return 2
-    [[ "$state" != OPEN ]] || found+=("$url")
-    [[ "$state" != MERGED ]] || found_merged+=("$url")
-  done
-  (( ${#found[@]} )) || found=("${found_merged[@]}")
-  (( ${#found[@]} == 1 )) || return 1
-  printf '%s\n' "${found[0]}"
-}
-
-# Usage: finish <exit code> <STATUS word> <meta status> <note> <text> [extra JSON] [KEY=value]
-finish() {
-  save_meta "$3" "$4" "${6:-}"
-  printf 'STATUS=%s REPO=%s ISSUE=#%s SESSION_ID=%s META=%s%s\n' \
-    "$2" "$REPO" "$ISSUE" "$SESSION_ID" "$META_FILE" "${7:+ $7}"
-  printf '%s\n' "$5"
-  exit "$1"
+# Claude reports the pull request, so check that it is one of this repo and of this run.
+is_run_pr() {
+  local number="${1,,}" pr
+  number="${number#"https://github.com/${REPO,,}/pull/"}"
+  [[ "$number" =~ ^[0-9]+$ ]] || return 1
+  pr="$(gh pr view "$1" --json state,mergedAt)" || return 1
+  jq -e --arg since "$STARTED" '.state == "OPEN" or (.state == "MERGED" and .mergedAt >= $since)' <<< "$pr" >/dev/null
 }
 
 trap cleanup EXIT
 trap 'exit 1' INT TERM HUP
 
-MODE=resume extra=""
-[[ -n "$RESUME_META" ]] || { MODE=fresh; extra='{"pr_url":null}'; SESSION_ID="$(new_session_id)"; }
 STARTED="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-save_meta running "Running /my-pickup-ticket" "$extra"
-prepare_checkout 9>&-
-run_claude "$MODE"
+save_meta running "Running"
+(close_locks && prepare_checkout) || finish 1 error "Cannot prepare the checkout at $BASE_DIR"
+run_claude
+
 VERDICT="$(classify)"
-
-if [[ "$VERDICT" == REFUSAL && "$MODEL" == *opus* ]]; then
-  MODEL=fable
-  SESSION_ID="$(new_session_id)"
-  RUN_STEM="$RUN_STEM-retry"
-  save_meta running "Opus refused. Retrying on fable"
-  run_claude fresh
-  VERDICT="$(classify)"
-fi
-
-TEXT="$(result_text)"
+TEXT="$(jq -r '.result // empty' "$RUN_LOG" 2>/dev/null)" || TEXT=""
 case "$VERDICT" in
-  RATE_LIMIT) finish 42 RATE_LIMIT paused_usage_limit "$TEXT" "$TEXT" ;;
-  REFUSAL) finish 1 ERROR error "$MODEL refused the request" "$TEXT" ;;
-  NEEDS_INPUT)
-    questions_text > "$QUESTIONS_FILE"
-    finish 20 NEEDS_INPUT needs_input "Claude has open questions" "$(cat "$QUESTIONS_FILE")" \
-      "$(jq -n --arg questions_file "$QUESTIONS_FILE" '{$questions_file}')" "QUESTIONS_FILE=$QUESTIONS_FILE" ;;
-  FINISHED)
-    PR_CHECK=0
-    PR_URL="$(run_pr)" || PR_CHECK=$?
-    if (( PR_CHECK )) && jq -e --arg marker "$NO_PR_MARKER" '.result // "" | test($marker)' \
-      "$RUN_STEM-run.json" >/dev/null; then
-      finish 0 COMPLETED completed "No pull request needed" "$TEXT" '{"pr_url":null}'
-    fi
-    case "$PR_CHECK" in
-      0) finish 0 COMPLETED completed "PR: $PR_URL" "$TEXT" "$(jq -n --arg pr_url "$PR_URL" '{$pr_url}')" "PR_URL=$PR_URL" ;;
-      1) finish 20 STOPPED stopped "No open pull request is linked to the issue" "$TEXT" '{"pr_url":null}' ;;
-      *) finish 20 STOPPED stopped "Cannot check the linked pull requests with gh" "$TEXT" ;;
-    esac ;;
-  *)
-    ERROR_TEXT="${TEXT:-$(tail -c 2000 "$RUN_STEM-run.json")}"$'\n'"$(tail -c 2000 "$RUN_STEM-run.err")"
-    finish 1 ERROR error "claude exit code $CLAUDE_EXIT: ${ERROR_TEXT:0:300}" "$ERROR_TEXT" ;;
+  limit) finish 42 paused_usage_limit "$TEXT" ;;
+  refusal) finish 1 error "$MODEL refused the request" ;;
+  error)
+    TEXT="${TEXT:-$(tail -c 2000 "$RUN_LOG")}"$'\n'"$(tail -c 2000 "${RUN_LOG%.json}.err")"
+    finish 1 error "claude exit code $CLAUDE_EXIT: ${TEXT:0:2000}" ;;
+esac
+
+REPORT="$(jq -c '.structured_output | {summary, pr_url, questions} | del(.[] | nulls)' "$RUN_LOG")"
+case "$VERDICT" in
+  needs_input) finish 20 needs_input "Claude has open questions" "$REPORT" ;;
+  completed)
+    PR_URL="$(jq -r '.pr_url // empty' <<< "$REPORT")"
+    [[ -n "$PR_URL" ]] || finish 0 completed "No pull request" "$REPORT"
+    is_run_pr "$PR_URL" || finish 20 stopped "Cannot confirm an open pull request of $REPO at $PR_URL" "$REPORT"
+    finish 0 completed "PR: $PR_URL" "$REPORT" ;;
+  *) finish 20 stopped "Claude stopped before the work was done" "$REPORT" ;;
 esac

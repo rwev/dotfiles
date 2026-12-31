@@ -65,10 +65,7 @@ user gives unrelated tickets, do the first and list the rest.
    whose result is posted.
 7. **Posted result** — For each ticket that asks for a report, comments, or
    issues, post the result as the comment or issue that it asks for, and read it
-   back. When no ticket in the run needs a pull request and all of the work is
-   done, end the final message with the line
-   `NO_PULL_REQUEST: <links to the result>`. Never print it for a run that
-   stopped early.
+   back.
 
 ## Rules
 
