@@ -55,7 +55,8 @@
     "excludedCommands": [
       "gh *",
       "git push -u origin HEAD",
-      "git branch --set-upstream-to=*"
+      "git branch --set-upstream-to=*",
+      "bash ~/.agents/skills/my-worktrees/clean.sh *"
     ],
     "filesystem": {
       "allowWrite": [
