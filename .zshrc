@@ -201,6 +201,8 @@ alias h='history'
 alias mkd='mkdir -p'
 alias df='df -h'
 alias du='du -h'
+# A function, not an alias, so the directory argument reaches du and not sort.
+dus() { du -shc -- "${1:-.}"/*(ND) | sort -h; }
 alias path='echo -e ${PATH//:/\\n}'
 alias reload='source ~/.zshrc'
 
